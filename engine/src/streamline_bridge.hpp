@@ -266,7 +266,7 @@ public:
             return false;
         }
         initialized = true;
-        std::cout << "[VERO Streamline] Initialized NVIDIA Streamline Interposer v2.14.16 (Vulkan, eVerbose).\n";
+        std::cout << "[VERO Streamline] Initialized NVIDIA Streamline Interposer v2.14.16 (Vulkan, " << (verboseLog ? "eVerbose" : "eOff") << ").\n";
         return true;
     }
 

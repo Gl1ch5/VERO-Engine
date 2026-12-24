@@ -7,8 +7,33 @@ let state = {
   settings: { slVerbose: false }
 };
 
-function api() {
-  return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
+// Native C++ WebView2 RPC bridge (zero Python / pywebview dependency)
+const _pendingCalls = new Map();
+let _nextCallId = 1;
+
+window.__veroNativeResolve = function(id, jsonPayload) {
+  const entry = _pendingCalls.get(id);
+  if (!entry) return;
+  _pendingCalls.delete(id);
+  try {
+    entry.resolve(typeof jsonPayload === "string" ? JSON.parse(jsonPayload) : jsonPayload);
+  } catch (e) {
+    entry.resolve({ ok: false, error: "Invalid bridge JSON" });
+  }
+};
+
+function callNative(method, params = {}) {
+  if (window.chrome && window.chrome.webview) {
+    return new Promise((resolve) => {
+      const id = _nextCallId++;
+      _pendingCalls.set(id, { resolve });
+      window.chrome.webview.postMessage(JSON.stringify({ id, method, params }));
+    });
+  }
+  if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[method] === "function") {
+    return window.pywebview.api[method](...Object.values(params));
+  }
+  return Promise.resolve({ ok: false, error: "Native bridge unavailable" });
 }
 
 function showToast(msg) {
@@ -16,7 +41,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(el._timer);
-  el._timer = setTimeout(() => { el.hidden = true; }, 3200);
+  el._timer = setTimeout(() => { el.hidden = true; }, 3800);
 }
 
 function switchTab(tabName) {
@@ -36,15 +61,24 @@ function renderProjects() {
   if (!state.projects || state.projects.length === 0) {
     const empty = document.createElement("div");
     empty.className = "card";
-    empty.innerHTML = `<h2>No projects yet</h2><p class="muted">Create a project to initialize a VERO Engine workspace with templates.</p>`;
+    empty.innerHTML = `
+      <h2>No projects yet</h2>
+      <p class="muted">Create a new workspace or import an existing project.vero file or VeroDemo .zip archive.</p>
+      <div class="project-actions" style="margin-top:14px">
+        <button class="btn-primary" id="btn-empty-import">Import project or .zip</button>
+        <button class="btn-secondary" id="btn-empty-create">Create project</button>
+      </div>
+    `;
     grid.appendChild(empty);
+    empty.querySelector("#btn-empty-import").onclick = handleImportProject;
+    empty.querySelector("#btn-empty-create").onclick = () => { document.getElementById("modal-create").hidden = false; };
     return;
   }
   state.projects.forEach(p => {
     const card = document.createElement("div");
     card.className = "card project-card";
-    const iconHtml = p.icon
-      ? `<img src="file:///${p.icon.replace(/\\/g, "/")}" alt="" />`
+    const iconHtml = p.iconDataUrl
+      ? `<img src="${p.iconDataUrl}" alt="" />`
       : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 6L12 19L19 6H15.5L12 12.6L8.5 6H5Z" fill="currentColor" fill-opacity="0.16"/></svg>`;
     card.innerHTML = `
       <div class="project-head">
@@ -63,28 +97,50 @@ function renderProjects() {
       </div>
     `;
     card.querySelector('[data-act="launch"]').onclick = async () => {
-      if (!api()) return;
-      const res = await api().launch_project(p.path);
+      const res = await callNative("launch_project", { path: p.path });
       showToast(res.ok ? `Launched ${p.name}` : (res.error || "Launch failed"));
     };
     card.querySelector('[data-act="open"]').onclick = async () => {
-      if (!api()) return;
-      await api().open_folder(p.folder || p.path);
+      await callNative("open_folder", { path: p.folder || p.path });
     };
     card.querySelector('[data-act="remove"]').onclick = async () => {
-      if (!api()) return;
-      const res = await api().remove_project(p.path);
+      const res = await callNative("remove_project", { path: p.path });
       if (res.ok) { state.projects = res.projects; renderProjects(); showToast("Removed from list"); }
     };
     grid.appendChild(card);
   });
 }
 
+async function handleImportProject() {
+  showToast("Select a project.vero file or VeroDemo .zip archive...");
+  const res = await callNative("import_project");
+  if (res.cancelled) return;
+  if (res.ok) {
+    state.projects = res.projects;
+    renderProjects();
+    showToast(`Imported ${res.project ? res.project.name : "project"}`);
+  } else {
+    showToast(res.error || "Import failed");
+  }
+}
+
+async function handleImportEngine() {
+  const res = await callNative("import_engine");
+  if (res.cancelled) return;
+  if (res.ok) {
+    state.installedVersions = res.installedVersions;
+    renderVersions();
+    showToast(`Added VERO Engine ${res.version || ""}`);
+  } else {
+    showToast(res.error || "Could not add local engine build");
+  }
+}
+
 function renderVersions() {
   const list = document.getElementById("versions-list");
   list.innerHTML = "";
   if (!state.installedVersions || state.installedVersions.length === 0) {
-    list.innerHTML = `<p class="muted">No local engine builds installed yet.</p>`;
+    list.innerHTML = `<p class="muted">No local engine builds installed yet. Download from GitHub above or click Add local build.</p>`;
     return;
   }
   state.installedVersions.forEach(v => {
@@ -96,12 +152,11 @@ function renderVersions() {
 }
 
 async function checkLatestRelease() {
-  if (!api()) return;
   const titleEl = document.getElementById("latest-release-title");
   const metaEl = document.getElementById("latest-release-meta");
   const actionsEl = document.getElementById("release-actions");
   metaEl.textContent = "Checking GitHub Releases...";
-  const res = await api().check_latest_release();
+  const res = await callNative("check_latest_release");
   actionsEl.innerHTML = "";
   if (!res.ok) {
     metaEl.textContent = `Offline or unavailable (${res.error || "network error"})`;
@@ -110,14 +165,16 @@ async function checkLatestRelease() {
   titleEl.textContent = res.name || res.tag;
   metaEl.textContent = `${res.tag} · Published ${(res.publishedAt || "").slice(0, 10)}`;
   const engineAsset = (res.assets || []).find(a => a.name.startsWith("VeroEngine-") && a.name.endsWith(".zip"));
-  const launcherAsset = (res.assets || []).find(a => a.name.startsWith("VeroLauncher-") && a.name.endsWith(".exe"));
+  const setupAsset = (res.assets || []).find(a => a.name.startsWith("VeroLauncher-") && a.name.endsWith(".exe"));
+  const demoAsset = (res.assets || []).find(a => a.name.startsWith("VeroDemo-") && a.name.endsWith(".zip"));
+
   if (engineAsset) {
     const btn = document.createElement("button");
     btn.className = "btn-primary";
-    btn.textContent = `Download ${res.tag}`;
+    btn.textContent = `Install Engine ${res.tag}`;
     btn.onclick = async () => {
       showToast(`Downloading ${engineAsset.name}...`);
-      const inst = await api().install_engine_version(engineAsset.url, res.version);
+      const inst = await callNative("install_engine_version", { url: engineAsset.url, version: res.version });
       if (inst.ok) {
         state.installedVersions = inst.installedVersions;
         renderVersions();
@@ -128,12 +185,30 @@ async function checkLatestRelease() {
     };
     actionsEl.appendChild(btn);
   }
-  if (launcherAsset && res.version !== state.launcherVersion) {
+  if (demoAsset) {
+    const btn = document.createElement("button");
+    btn.className = "btn-secondary";
+    btn.textContent = "Install Demo";
+    btn.onclick = async () => {
+      showToast(`Downloading ${demoAsset.name}...`);
+      const inst = await callNative("install_demo_project", { url: demoAsset.url, name: `VeroDemo-${res.version}` });
+      if (inst.ok) {
+        state.projects = inst.projects;
+        renderProjects();
+        showToast("Demo project installed and added to Projects");
+      } else {
+        showToast(inst.error || "Demo download failed");
+      }
+    };
+    actionsEl.appendChild(btn);
+  }
+  if (setupAsset && res.version !== state.launcherVersion) {
     const btn = document.createElement("button");
     btn.className = "btn-secondary";
     btn.textContent = "Update launcher";
     btn.onclick = async () => {
-      const up = await api().self_update_launcher(launcherAsset.url);
+      showToast("Downloading update and starting background updater...");
+      const up = await callNative("self_update_launcher", { url: setupAsset.url, filename: setupAsset.name });
       if (!up.ok) showToast(up.error || "Update failed");
     };
     actionsEl.appendChild(btn);
@@ -142,9 +217,8 @@ async function checkLatestRelease() {
 
 async function loadChangelogs() {
   const list = document.getElementById("changelog-list");
-  if (!api()) return;
   list.innerHTML = `<div class="card"><p class="muted">Loading release notes...</p></div>`;
-  const res = await api().fetch_changelogs();
+  const res = await callNative("fetch_changelogs");
   list.innerHTML = "";
   (res.releases || []).forEach(rel => {
     const el = document.createElement("article");
@@ -173,26 +247,25 @@ async function initApp() {
 
   const modal = document.getElementById("modal-create");
   document.getElementById("btn-open-create").onclick = () => { modal.hidden = false; };
+  document.getElementById("btn-import-project").onclick = handleImportProject;
+  document.getElementById("btn-import-engine").onclick = handleImportEngine;
   document.getElementById("btn-close-create").onclick = () => { modal.hidden = true; };
   document.getElementById("btn-cancel-create").onclick = () => { modal.hidden = true; };
 
   document.getElementById("btn-pick-dir").onclick = async () => {
-    if (!api()) return;
-    const p = await api().pick_folder();
-    if (p) document.getElementById("new-proj-dir").value = p;
+    const res = await callNative("pick_folder");
+    if (res && res.path) document.getElementById("new-proj-dir").value = res.path;
   };
   document.getElementById("btn-pick-icon").onclick = async () => {
-    if (!api()) return;
-    const p = await api().pick_icon();
-    if (p) document.getElementById("new-proj-icon").value = p;
+    const res = await callNative("pick_icon");
+    if (res && res.path) document.getElementById("new-proj-icon").value = res.path;
   };
   document.getElementById("btn-confirm-create").onclick = async () => {
-    if (!api()) return;
     const name = document.getElementById("new-proj-name").value;
     const desc = document.getElementById("new-proj-desc").value;
     const dir = document.getElementById("new-proj-dir").value;
     const icon = document.getElementById("new-proj-icon").value;
-    const res = await api().create_project(name, desc, dir, icon);
+    const res = await callNative("create_project", { name, description: desc, targetDir: dir, iconPath: icon });
     if (res.ok) {
       state.projects = res.projects;
       renderProjects();
@@ -206,16 +279,15 @@ async function initApp() {
   document.getElementById("btn-check-updates").onclick = checkLatestRelease;
   document.getElementById("btn-refresh-changelogs").onclick = loadChangelogs;
   document.getElementById("btn-save-settings").onclick = async () => {
-    if (!api()) return;
-    const res = await api().save_settings({
+    const res = await callNative("save_settings", {
       slVerbose: document.getElementById("set-sl-verbose").checked
     });
     if (res.ok) showToast("Settings saved");
   };
 
-  if (api()) {
-    state = await api().get_state();
-  }
+  const st = await callNative("get_state");
+  if (st && st.launcherVersion) state = st;
+
   document.getElementById("launcher-ver").textContent = `v${state.launcherVersion}`;
   document.getElementById("repo-label").textContent = state.repo;
   document.getElementById("set-repo").value = state.repo;
@@ -226,7 +298,4 @@ async function initApp() {
   renderVersions();
 }
 
-window.addEventListener("pywebviewready", initApp);
-if (document.readyState === "complete") {
-  setTimeout(() => { if (!api()) initApp(); }, 120);
-}
+window.addEventListener("DOMContentLoaded", initApp);

@@ -1,0 +1,76 @@
+name: Build VERO Launcher Setup (Inno Setup)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag to update"
+        required: false
+        default: "v0.5.0"
+  push:
+    branches: [ "main" ]
+    paths:
+      - "launcher/**"
+      - ".github/workflows/build-launcher.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC x64 toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Download Microsoft.Web.WebView2 SDK
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path wv2_sdk | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -OutFile "wv2_sdk\wv2.zip"
+          Expand-Archive -Path "wv2_sdk\wv2.zip" -DestinationPath "wv2_sdk" -Force
+
+      - name: Compile VeroLauncher.exe and VeroUpdater.exe (Native Win32 + WebView2)
+        shell: cmd
+        run: |
+          mkdir build_launcher
+          rc.exe /fo build_launcher\vero_launcher.res launcher\native\vero_launcher.rc
+          cl.exe /nologo /std:c++20 /O2 /EHsc /DUNICODE /D_UNICODE /Fe:build_launcher\VeroUpdater.exe launcher\native\vero_updater.cpp build_launcher\vero_launcher.res /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib
+          cl.exe /nologo /std:c++20 /O2 /EHsc /DUNICODE /D_UNICODE /Iwv2_sdk\build\native\include /Fe:build_launcher\VeroLauncher.exe launcher\native\vero_launcher.cpp build_launcher\vero_launcher.res wv2_sdk\build\native\x64\WebView2Loader.dll.lib /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib dwmapi.lib ole32.lib shell32.lib shlwapi.lib comdlg32.lib winhttp.lib uuid.lib
+          copy /Y wv2_sdk\build\native\x64\WebView2Loader.dll build_launcher\WebView2Loader.dll
+
+      - name: Build Inno Setup Installer (VeroLauncher-0.5.0-Setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 7\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          Write-Host "Using ISCC: $iscc"
+          & $iscc "launcher\installer\vero_launcher.iss"
+          Get-ChildItem dist\
+
+      - name: Upload VeroLauncher-0.5.0-Setup.exe to Release v0.5.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.release_tag }}"
+          if (-not $tag) { $tag = "v0.5.0" }
+          gh release delete-asset $tag VeroLauncher-0.5.0-win64.exe --yes 2>$null || $true
+          gh release upload $tag dist\VeroLauncher-0.5.0-Setup.exe --clobber
+          Write-Host "Uploaded VeroLauncher-0.5.0-Setup.exe to release $tag"
