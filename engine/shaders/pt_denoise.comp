@@ -1,0 +1,121 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, binding = 5)  readonly  uniform image2D gNormalRough;
+layout(rgba32f, binding = 6)  readonly  uniform image2D gWorldPosDepth;
+layout(rg16f,   binding = 12) readonly  uniform image2D gMotionVec;
+
+layout(rgba16f, binding = 17) readonly  uniform image2D imgPtHistIn;
+layout(rgba16f, binding = 18) writeonly uniform image2D imgPtHistOut;
+
+layout(rgba16f, binding = 21) readonly  uniform image2D imgHdrInput;
+layout(rgba16f, binding = 22) writeonly uniform image2D imgHdrOutput;
+
+vec3 rgbToYCoCg(vec3 c) {
+    float Y  = 0.25 * c.r + 0.5 * c.g + 0.25 * c.b;
+    float Co = 0.5  * c.r - 0.5 * c.b;
+    float Cg = -0.25 * c.r + 0.5 * c.g - 0.25 * c.b;
+    return vec3(Y, Co, Cg);
+}
+
+vec3 yCoCgToRgb(vec3 y) {
+    return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dims = ivec2(ubo.renderParams.xy);
+    if (px.x >= dims.x || px.y >= dims.y) return;
+
+    vec4 centerPosD = imageLoad(gWorldPosDepth, px);
+    vec3 centerCol  = imageLoad(imgHdrInput, px).rgb;
+
+    if (centerPosD.w < 0.0) {
+        imageStore(imgPtHistOut, px, vec4(centerCol, 1.0));
+        imageStore(imgHdrOutput, px, vec4(centerCol, 1.0));
+        return;
+    }
+
+    vec4 centerNR = imageLoad(gNormalRough, px);
+    vec3 cN = normalize(centerNR.xyz);
+    float cD = centerPosD.w;
+    float cR = centerNR.w;
+
+    // 1. Edge-aware 5x5 spatial bilateral filter (kills 1-2 spp Monte Carlo grain while preserving edges)
+    const float kWeights[3] = float[3](1.0, 0.72, 0.38);
+    vec3 spatSum = centerCol * 1.0;
+    float wSum = 1.0;
+
+    // Also compute 3x3 YCoCg neighborhood moments for temporal variance clamping
+    vec3 m1 = vec3(0.0);
+    vec3 m2 = vec3(0.0);
+    float mCount = 0.0;
+
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            if (dx == 0 && dy == 0) {
+                vec3 yc = rgbToYCoCg(centerCol);
+                m1 += yc; m2 += yc * yc; mCount += 1.0;
+                continue;
+            }
+            ivec2 q = clamp(px + ivec2(dx, dy), ivec2(0), dims - 1);
+            vec4 qPosD = imageLoad(gWorldPosDepth, q);
+            if (qPosD.w < 0.0) continue;
+            vec4 qNR = imageLoad(gNormalRough, q);
+            vec3 qCol = imageLoad(imgHdrInput, q).rgb;
+
+            if (abs(dx) <= 1 && abs(dy) <= 1) {
+                vec3 yc = rgbToYCoCg(qCol);
+                m1 += yc; m2 += yc * yc; mCount += 1.0;
+            }
+
+            float nDot = max(dot(cN, normalize(qNR.xyz)), 0.0);
+            float wN = pow(nDot, 24.0);
+            float relD = abs(qPosD.w - cD) / max(cD * 0.06, 0.04);
+            float wD = exp(-relD * relD);
+            float wR = exp(-abs(qNR.w - cR) * 6.0);
+            float wK = kWeights[abs(dx)] * kWeights[abs(dy)];
+            float w = wK * wN * wD * wR;
+
+            spatSum += qCol * w;
+            wSum += w;
+        }
+    }
+    vec3 spatialCol = spatSum / max(wSum, 1e-4);
+
+    // 2. Temporal Reprojection with YCoCg Variance Clipping
+    uint frame = uint(ubo.camForward_frame.w);
+    vec3 outCol = spatialCol;
+    float histCount = 1.0;
+
+    if (frame > 0u) {
+        vec2 mvec = imageLoad(gMotionVec, px).xy;
+        vec2 uv = (vec2(px) + 0.5) / vec2(dims);
+        vec2 prevUv = uv + mvec;
+        if (prevUv.x >= 0.001 && prevUv.x <= 0.999 && prevUv.y >= 0.001 && prevUv.y <= 0.999) {
+            ivec2 prevPx = clamp(ivec2(prevUv * vec2(dims)), ivec2(0), dims - 1);
+            vec4 prevData = imageLoad(imgPtHistIn, prevPx);
+            if (prevData.a > 0.5) {
+                vec3 mean = m1 / max(mCount, 1.0);
+                vec3 sigma = sqrt(max(m2 / max(mCount, 1.0) - mean * mean, vec3(0.0)));
+                vec3 prevY = rgbToYCoCg(prevData.rgb);
+                // Relaxed variance box so static scenes converge smoothly without ghosting
+                float gamma = 1.85;
+                vec3 clampedPrev = max(yCoCgToRgb(clamp(prevY, mean - sigma * gamma, mean + sigma * gamma)), vec3(0.0));
+
+                histCount = min(prevData.a + 1.0, 20.0);
+                float alpha = max(1.0 / histCount, 0.08);
+                // Faster response when camera moves quickly
+                float mvLen = length(mvec * vec2(dims));
+                alpha = clamp(alpha + mvLen * 0.06, 0.08, 0.65);
+                outCol = mix(clampedPrev, spatialCol, alpha);
+            }
+        }
+    }
+
+    imageStore(imgPtHistOut, px, vec4(outCol, histCount));
+    imageStore(imgHdrOutput, px, vec4(outCol, 1.0));
+}

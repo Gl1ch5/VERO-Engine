@@ -1,0 +1,20 @@
+{
+  "format": "vero.vmat",
+  "name": "pool_water_dielectric",
+  "albedo": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 0.01,
+  "metallic": 0.0,
+  "ior": 1.333,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "doubleSided": true,
+  "alphaTest": false
+}

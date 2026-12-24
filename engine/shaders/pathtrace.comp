@@ -1,0 +1,277 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+// Aether Engine v4.0 — Pure Multi-Bounce Path Tracing Compute Shader
+// Configurable SPP (ubo.flags.y: 1..8) and Max Bounces (ubo.postParams.y: 1..4)
+// Uses Hardware RT-Cores (VK_KHR_ray_query) when compiled with -DAETHER_USE_HW_RT,
+// or Software Linear BVH fallback otherwise.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, binding = 4)  readonly  uniform image2D gAlbedoMetal;
+layout(rgba16f, binding = 5)  readonly  uniform image2D gNormalRough;
+layout(rgba32f, binding = 6)  readonly  uniform image2D gWorldPosDepth;
+layout(rgba16f, binding = 7)  readonly  uniform image2D gEmissiveCoat;
+
+layout(rgba16f, binding = 21) writeonly uniform image2D imgHdrInput;
+layout(r16f,    binding = 33) writeonly uniform image2D gSpecHitDist;
+
+float ignNoise(vec2 p, uint frame) {
+    vec2 pf = p + 5.588238 * float(frame & 255u);
+    return fract(52.9829189 * fract(0.06711056 * pf.x + 0.00583715 * pf.y));
+}
+
+void makeBasis(vec3 N, out vec3 T, out vec3 B) {
+    vec3 up = abs(N.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    T = normalize(cross(up, N));
+    B = cross(N, T);
+}
+
+vec3 sampleCosineHemisphere(vec3 N, float u1, float u2) {
+    float r = sqrt(clamp(u1, 0.0, 1.0));
+    float phi = 2.0 * PI * u2;
+    vec3 T, B;
+    makeBasis(N, T, B);
+    return normalize(T * (r * cos(phi)) + B * (r * sin(phi)) + N * sqrt(max(0.0, 1.0 - u1)));
+}
+
+vec3 sampleGGXHalfVector(vec3 N, float rough, float u1, float u2) {
+    float a = max(rough * rough, 0.002);
+    float a2 = a * a;
+    float phi = 2.0 * PI * u2;
+    float cosTheta = sqrt(max(0.0, (1.0 - u1) / (1.0 + (a2 - 1.0) * u1)));
+    float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    vec3 T, B;
+    makeBasis(N, T, B);
+    return normalize(T * (sinTheta * cos(phi)) + B * (sinTheta * sin(phi)) + N * cosTheta);
+}
+
+vec3 evalDirectNEE(vec3 p, vec3 N) {
+    vec3 direct = vec3(0.0);
+    vec3 sunDir = normalize(ubo.sunDir_intensity.xyz);
+    vec3 sunRad = ubo.sunColor_fogDensity.rgb * ubo.sunDir_intensity.w;
+
+    float ndl = max(dot(N, sunDir), 0.0);
+    if (ndl > 0.001) {
+        if (!traceShadow(p + N * 0.015, sunDir, 80.0)) {
+            direct += sunRad * ndl * INV_PI;
+        }
+    }
+
+    int lCount = int(ubo.renderParams.w);
+    for (int li = 0; li < lCount; ++li) {
+        GpuLight lt = lights[li];
+        vec3 toL = lt.pos_radius.xyz - p;
+        float dist = length(toL);
+        if (dist < lt.pos_radius.w && dist > 0.05) {
+            vec3 L = toL / dist;
+            float lndl = max(dot(N, L), 0.0);
+            if (lndl > 0.001) {
+                if (!traceShadow(p + N * 0.015, L, dist - 0.05)) {
+                    float att = pow(clamp(1.0 - dist / lt.pos_radius.w, 0.0, 1.0), 2.0) / (1.0 + dist * dist * 0.35);
+                    direct += lt.color_intensity.rgb * lt.color_intensity.w * att * lndl * INV_PI;
+                }
+            }
+        }
+    }
+    return direct;
+}
+
+// Trace a multi-bounce indirect path starting with (ro, rd)
+vec3 traceIndirectPath(vec3 ro, vec3 rd, int maxBounces, inout uint seed, out float firstHitDist) {
+    vec3 throughput = vec3(1.0);
+    vec3 rad = vec3(0.0);
+    firstHitDist = MAX_DIST;
+
+    int transparentSteps = 0;
+    const int maxTransparentSteps = 2;
+    for (int b = 0; b < maxBounces; ++b) {
+        HitInfo h = traceSceneEx(ro, rd, MAX_DIST, false);
+        if (h.matId >= 0 && materials[h.matId].pbr_params.z > 0.5 && transparentSteps < maxTransparentSteps) {
+            // Pass through transparent water/glass with Beer-Lambert tint without consuming an opaque bounce!
+            transparentSteps++;
+            vec3 tp = ro + rd * h.t;
+            vec3 tn = h.normal;
+            if (dot(tn, rd) > 0.0) tn = -tn;
+            float eta = (materials[h.matId].pbr_params.z > 1.5) ? (1.0 / 1.333) : (1.0 / 1.52);
+            vec3 refr = refract(rd, tn, eta);
+            if (length(refr) > 0.01) rd = normalize(refr);
+            ro = tp + rd * 0.025;
+            b--;
+            continue;
+        }
+        if (h.matId < 0) {
+            rad += throughput * min(sampleHdri(rd), vec3(10.0));
+            break;
+        }
+        if (b == 0) firstHitDist = h.t;
+
+        vec3 hp = ro + rd * h.t;
+        vec3 hn = h.normal;
+        if (dot(hn, rd) > 0.0) hn = -hn;
+
+        GpuMaterial m = materials[h.matId];
+        vec3 alb = m.albedo_metallic.rgb;
+        float met = clamp(m.albedo_metallic.w, 0.0, 1.0);
+        float rgh = clamp(m.pbr_params.x, 0.03, 0.98);
+        int det = int(floor(m.pbr_params.w + 0.5));
+        // Evaluate full PBR material details & bindless textures on secondary hits (fixes chrome sphere reflections!)
+        evaluateMaterialDetailEx(det, hp, hn, length(hp - ubo.camPos_fov.xyz), alb, rgh, met);
+        applyBindlessMaterialTextures(m, h.uv, hp, hn, alb, rgh);
+        vec3 em  = m.emissive_strength.rgb * m.emissive_strength.w;
+
+        // Emissive + Direct Next-Event Estimation at hit point
+        vec3 direct = evalDirectNEE(hp, hn);
+        rad += throughput * (em + alb * (1.0 - met) * direct);
+
+        // Last bounce -> terminate cleanly with 3D World Radiance Cache infinite-bounce tail (matches primary GI brightness!)
+        if (b == maxBounces - 1) {
+            vec3 tail = sampleRadianceCascade(hp + hn * 0.25, hn) * ubo.skyTop_giStrength.w;
+            rad += throughput * alb * (1.0 - met) * tail;
+            break;
+        }
+
+        // Next bounce direction (diffuse or glossy based on metallic/Fresnel)
+        vec3 V = -rd;
+        float ndv = clamp(dot(hn, V), 0.0, 1.0);
+        vec3 F0 = mix(vec3(0.04), alb, met);
+        vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - ndv, 5.0);
+        float specProb = clamp(max(F.r, max(F.g, F.b)), 0.05, 0.95);
+
+        float uChoose = rand01(seed);
+        float u1 = rand01(seed);
+        float u2 = rand01(seed);
+        if (uChoose < specProb) {
+            vec3 H = sampleGGXHalfVector(hn, rgh, u1, u2);
+            rd = reflect(-V, H);
+            if (dot(rd, hn) <= 0.001) rd = sampleCosineHemisphere(hn, u1, u2);
+            throughput *= F / specProb;
+        } else {
+            rd = sampleCosineHemisphere(hn, u1, u2);
+            throughput *= alb * (1.0 - met) * (vec3(1.0) - F) / (1.0 - specProb);
+        }
+        ro = hp + hn * 0.015;
+
+        // Clamp throughput to avoid fireflies + Russian Roulette from bounce >= 1
+        throughput = min(throughput, vec3(2.0));
+        if (b >= 1) {
+            float pRR = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.08, 0.95);
+            if (rand01(seed) > pRR) break;
+            throughput /= pRR;
+        }
+        if (max(throughput.r, max(throughput.g, throughput.b)) < 0.01) break;
+    }
+    return min(rad, vec3(16.0));
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dims = ivec2(ubo.renderParams.xy);
+    if (px.x >= dims.x || px.y >= dims.y) return;
+
+    vec4 posDepth = imageLoad(gWorldPosDepth, px);
+    float linearDist = posDepth.w;
+
+    if (linearDist < 0.0) {
+        vec2 jitter = ubo.skyTop_giStrength.yz;
+        vec2 uv = (vec2(px) + 0.5 + jitter) / vec2(dims);
+        vec2 ndc = uv * 2.0 - 1.0;
+        ndc.y = -ndc.y;
+        vec3 rd = normalize(
+            ubo.camForward_frame.xyz +
+            ubo.camRight_aspect.xyz * (ndc.x * ubo.camRight_aspect.w * ubo.camPos_fov.w) +
+            ubo.camUp_time.xyz * (ndc.y * ubo.camPos_fov.w)
+        );
+        imageStore(imgHdrInput, px, vec4(sampleHdri(rd), 1.0));
+        imageStore(gSpecHitDist, px, vec4(MAX_DIST, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    vec4 albMet = imageLoad(gAlbedoMetal, px);
+    vec4 nrmRgh = imageLoad(gNormalRough, px);
+    vec4 emCoat = imageLoad(gEmissiveCoat, px);
+
+    vec3 p = posDepth.xyz;
+    vec3 N = normalize(nrmRgh.xyz);
+    float rough = clamp(nrmRgh.w, 0.02, 0.98);
+    vec3 albedo = albMet.rgb;
+    float metallic = clamp(albMet.w, 0.0, 1.0);
+    vec3 emissive = emCoat.rgb;
+
+    vec3 V = normalize(ubo.camPos_fov.xyz - p);
+    uint frame = uint(ubo.camForward_frame.w);
+
+    int spp = clamp(int(ubo.flags.y + 0.5), 1, 8);
+    int maxBounces = clamp(int(ubo.postParams.y + 0.5), 1, 4);
+
+    // Fast early-out for pre-shaded pure dielectric water (avoids redundant diffuse+specular traces -> huge FPS boost!)
+    if (emCoat.a > 0.5 && dot(albedo, albedo) < 1e-5) {
+        imageStore(imgHdrInput, px, vec4(max(emissive, vec3(0.0)), 1.0));
+        imageStore(gSpecHitDist, px, vec4(clamp(linearDist, 0.0, 65000.0), 0.0, 0.0, 0.0));
+        return;
+    }
+
+    // Direct Next-Event Estimation at primary hit (deterministic & noise-free)
+    bool needDiffuse = (metallic < 0.96);
+    vec3 direct = needDiffuse ? evalDirectNEE(p, N) : vec3(0.0);
+
+    vec3 diffAccum = vec3(0.0);
+    vec3 specAccum = vec3(0.0);
+    float specDistAccum = 0.0;
+
+    uint seed = hashU32(uint(px.x) * 1973u + uint(px.y) * 9277u + frame * 26699u + 911u);
+    float ignBase = ignNoise(vec2(px), frame);
+
+    for (int s = 0; s < spp; ++s) {
+        // Stratified temporal IGN + per-sample decorrelation
+        float u1 = fract(ignBase + (float(s) + 0.5) / float(spp));
+        float u2 = rand01(seed);
+        float u3 = fract(ignBase + 0.381966 + (float(s) + 0.5) / float(spp));
+        float u4 = rand01(seed);
+
+        // 1. Diffuse Path (skipped on pure mirrors/chrome spheres for higher FPS!)
+        if (needDiffuse) {
+            vec3 diffDir = sampleCosineHemisphere(N, u1, u2);
+            float dHit = 0.0;
+            diffAccum += traceIndirectPath(p + N * 0.015, diffDir, maxBounces, seed, dHit);
+        }
+
+        // 2. Specular / Glossy Reflection Path (multi-bounce + exact hit distance for DLSS RR)
+        vec3 specDir;
+        if (rough < 0.04) {
+            specDir = reflect(-V, N);
+        } else {
+            vec3 H = sampleGGXHalfVector(N, rough, u3, u4);
+            specDir = reflect(-V, H);
+            if (dot(specDir, N) <= 0.001) specDir = reflect(-V, N);
+        }
+        float sHit = MAX_DIST;
+        specAccum += traceIndirectPath(p + N * 0.015, specDir, maxBounces, seed, sHit);
+        specDistAccum += sHit;
+    }
+
+    float invSpp = 1.0 / float(spp);
+    vec3 diffGI = diffAccum * invSpp * ubo.skyTop_giStrength.w;
+    vec3 specRefl = specAccum * invSpp * ubo.skyHorizon_reflStr.w;
+    float specHitDist = specDistAccum * invSpp;
+
+    // Energy-conserving PBR composite
+    float NdotV = clamp(dot(N, V), 0.0, 1.0);
+    vec3 F0 = mix(vec3(0.04), albedo, metallic);
+    vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdotV, 5.0);
+    vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+
+    vec3 hdr = albedo * kD * (direct + diffGI) + specRefl * F + emissive;
+
+    // Debug AOV modes: 0=Final, 1=PT Raw GI+Refl, 2=SpecHitDist, 3=Normals, 4=Albedo, 5=Roughness, 6=Direct
+    int dbg = int(ubo.flags.x + 0.5);
+    if (dbg == 1) hdr = diffGI + specRefl * F;
+    else if (dbg == 2) hdr = vec3(clamp(specHitDist / 20.0, 0.0, 1.0));
+    else if (dbg == 3) hdr = N * 0.5 + 0.5;
+    else if (dbg == 4) hdr = albedo;
+    else if (dbg == 5) hdr = vec3(rough);
+    else if (dbg == 6) hdr = direct;
+
+    imageStore(imgHdrInput, px, vec4(max(hdr, vec3(0.0)), 1.0));
+    imageStore(gSpecHitDist, px, vec4(clamp(specHitDist, 0.0, 65000.0), 0.0, 0.0, 0.0));
+}

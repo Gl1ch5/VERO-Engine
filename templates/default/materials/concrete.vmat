@@ -1,0 +1,20 @@
+{
+  "format": "vero.vmat",
+  "name": "architectural_concrete",
+  "albedo": [
+    0.76,
+    0.76,
+    0.75
+  ],
+  "roughness": 0.62,
+  "metallic": 0.0,
+  "ior": 1.48,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "doubleSided": false,
+  "alphaTest": false
+}

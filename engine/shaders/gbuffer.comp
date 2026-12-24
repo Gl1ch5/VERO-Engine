@@ -1,0 +1,285 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+// Pass 1: Analytical G-Buffer + Real Tempered Glass Fresnel/Refraction + Depth + Motion Vectors + Reactive Mask
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, binding = 4)  writeonly uniform image2D gAlbedoMetal;
+layout(rgba16f, binding = 5)  writeonly uniform image2D gNormalRough;
+layout(rgba32f, binding = 6)  writeonly uniform image2D gWorldPosDepth;
+layout(rgba16f, binding = 7)  writeonly uniform image2D gEmissiveCoat;
+
+layout(r32f,    binding = 11) writeonly uniform image2D gDepth;
+layout(rg16f,   binding = 12) writeonly uniform image2D gMotionVec;
+layout(r8,      binding = 13) writeonly uniform image2D gReactiveMask;
+
+// DLSS Ray Reconstruction guide buffers (unpacked normal/roughness + diffuse/specular albedo)
+layout(rgba16f, binding = 29) writeonly uniform image2D gRrAlbedo;
+layout(rgba16f, binding = 30) writeonly uniform image2D gRrSpecAlbedo;
+layout(rgba16f, binding = 31) writeonly uniform image2D gRrNormals;
+layout(r16f,    binding = 32) writeonly uniform image2D gRrRoughness;
+
+vec3 shadeReflectionEx(vec3 ro, vec3 rd, out float outHitDist) {
+    HitInfo rh = traceSceneEx(ro, rd, 80.0, true);
+    if (rh.matId < 0) {
+        outHitDist = MAX_DIST;
+        return sampleHdri(rd);
+    }
+    outHitDist = rh.t;
+    vec3 hp = ro + rd * rh.t;
+    vec3 hn = rh.normal;
+    if (dot(hn, rd) > 0.0) hn = -hn;
+    GpuMaterial m = materials[rh.matId];
+    vec3 alb = m.albedo_metallic.rgb;
+    float met = clamp(m.albedo_metallic.w, 0.0, 1.0);
+    float rgh = clamp(m.pbr_params.x, 0.04, 0.98);
+    int det = int(m.pbr_params.w + 0.5);
+    evaluateMaterialDetailEx(det, hp, hn, length(hp - ubo.camPos_fov.xyz), alb, rgh, met);
+    applyBindlessMaterialTextures(m, rh.uv, hp, hn, alb, rgh);
+    vec3 col = m.emissive_strength.rgb * m.emissive_strength.w;
+    vec3 sunDir = normalize(ubo.sunDir_intensity.xyz);
+    vec3 sunRad = ubo.sunColor_fogDensity.rgb * ubo.sunDir_intensity.w;
+    float ndl = max(dot(hn, sunDir), 0.0);
+    if (ndl > 0.001 && !traceShadow(hp + hn * 0.015, sunDir, 60.0)) {
+        col += alb * INV_PI * sunRad * ndl;
+    }
+    col += alb * sampleRadianceCascade(hp + hn * 0.25, hn) * ubo.skyTop_giStrength.w;
+    return col;
+}
+
+vec3 shadeGlassReflection(vec3 ro, vec3 rd) {
+    float d;
+    return shadeReflectionEx(ro, rd, d);
+}
+
+// Compute strictly unjittered screen-space motion vectors (prevUV - currUV) from unjittered currViewProj & prevViewProj.
+// In static scenes (currViewProj == prevViewProj), this is bit-exact (0, 0) regardless of subpixel ray jitter!
+vec2 computeUnjitteredMotionVec(vec3 worldPos) {
+    vec4 currClip = ubo.currViewProj * vec4(worldPos, 1.0);
+    vec4 prevClip = ubo.prevViewProj * vec4(worldPos, 1.0);
+    if (currClip.w <= 0.001 || prevClip.w <= 0.001) return vec2(0.0);
+    vec2 currNdc = currClip.xy / currClip.w;
+    vec2 prevNdc = prevClip.xy / prevClip.w;
+    vec2 currUv = vec2(currNdc.x * 0.5 + 0.5, 0.5 - currNdc.y * 0.5);
+    vec2 prevUv = vec2(prevNdc.x * 0.5 + 0.5, 0.5 - prevNdc.y * 0.5);
+    return prevUv - currUv;
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dims = ivec2(ubo.renderParams.xy);
+    if (px.x >= dims.x || px.y >= dims.y) return;
+
+    // Subpixel Halton jitter passed from CPU (active for DLSS, 0 when native without TAA)
+    vec2 jitter = ubo.skyTop_giStrength.yz;
+    vec2 uv = (vec2(px) + 0.5 + jitter) / vec2(dims);
+    vec2 unjitteredUv = (vec2(px) + 0.5) / vec2(dims);
+    vec2 ndc = uv * 2.0 - 1.0;
+    ndc.y = -ndc.y;
+
+    float tanHalfFov = ubo.camPos_fov.w;
+    float aspect = ubo.camRight_aspect.w;
+    vec3 ro = ubo.camPos_fov.xyz;
+    vec3 rd = normalize(
+        ubo.camForward_frame.xyz +
+        ubo.camRight_aspect.xyz * (ndc.x * aspect * tanHalfFov) +
+        ubo.camUp_time.xyz * (ndc.y * tanHalfFov)
+    );
+
+    HitInfo hit = traceSceneEx(ro, rd, MAX_DIST, false);
+    if (hit.matId < 0) {
+        imageStore(gAlbedoMetal,   px, vec4(0.0));
+        imageStore(gNormalRough,   px, vec4(0.0, 1.0, 0.0, 1.0));
+        imageStore(gWorldPosDepth, px, vec4(ro + rd * MAX_DIST, -1.0));
+        imageStore(gEmissiveCoat,  px, vec4(0.0));
+        imageStore(gDepth,         px, vec4(1.0, 0.0, 0.0, 0.0));
+        imageStore(gMotionVec,     px, vec4(0.0));
+        imageStore(gReactiveMask,  px, vec4(0.0));
+        imageStore(gRrAlbedo,      px, vec4(0.0));
+        imageStore(gRrSpecAlbedo,  px, vec4(0.0));
+        imageStore(gRrNormals,     px, vec4(0.0, 1.0, 0.0, 0.0));
+        imageStore(gRrRoughness,   px, vec4(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    vec3 glassReflAccum = vec3(0.0);
+    float glassWeight = 0.0;
+    vec3 glassTint = vec3(1.0);
+    float reactive = 0.0;
+
+    // 1. Pure Dielectric Path-Traced Pool Water (IOR=1.333, F0=0.02, rough=0.01, zero diffuse albedo)
+    GpuMaterial hitMat = materials[hit.matId];
+    if (hitMat.pbr_params.z > 1.5) {
+        vec3 wp = ro + rd * hit.t;
+        float tAnim = ubo.camUp_time.w;
+        vec3 wn = waterNormal(wp, tAnim, ubo.camPos_fov.xyz);
+        if (dot(wn, rd) > 0.0) wn = -wn;
+
+        float cosTheta = clamp(dot(-rd, wn), 0.0, 1.0);
+        // Physical Schlick Fresnel for pure dielectric water (IOR = 1.333 -> F0 = 0.02)
+        float F = clamp(0.02 + 0.98 * pow(1.0 - cosTheta, 5.0), 0.02, 0.98);
+
+        // True Path-Traced Reflection Ray (records exact reflHitDist for DLSS RR SpecularHitDistance!)
+        vec3 reflDir = reflect(rd, wn);
+        float reflHitDist = MAX_DIST;
+        vec3 waterRefl = shadeReflectionEx(wp + wn * 0.015, reflDir, reflHitDist);
+        // Direct sun glint on smooth ripples (shadow ray traces mask 0x01 only -> never blocked by water)
+        vec3 sunDir = normalize(ubo.sunDir_intensity.xyz);
+        vec3 Hsun = normalize(-rd + sunDir);
+        float specSparkle = pow(max(dot(wn, Hsun), 0.0), 420.0) * 16.0;
+        if (!traceShadow(wp + wn * 0.02, sunDir, 60.0)) {
+            waterRefl += ubo.sunColor_fogDensity.rgb * ubo.sunDir_intensity.w * specSparkle;
+        }
+
+        // True Snell's Law Refracted Ray into Pool Basin (does not consume opaque bounce limit)
+        vec3 refrDir = normalize(refract(rd, wn, 1.0 / 1.333));
+        if (length(refrDir) < 0.01) refrDir = rd;
+        HitInfo underHit = traceSceneEx(wp + refrDir * 0.025, refrDir, 30.0, true);
+
+        vec3 underCol = vec3(0.0);
+        float tWater = 1.8;
+        if (underHit.matId >= 0) {
+            tWater = underHit.t;
+            vec3 up = wp + refrDir * (underHit.t + 0.025);
+            vec3 un = underHit.normal;
+            if (dot(un, refrDir) > 0.0) un = -un;
+            GpuMaterial um = materials[underHit.matId];
+            vec3 uAlb = um.albedo_metallic.rgb;
+            float uMet = um.albedo_metallic.w;
+            float uRgh = clamp(um.pbr_params.x, 0.05, 0.95);
+            int uDet = int(um.pbr_params.w + 0.5);
+            evaluateMaterialDetailEx(uDet, up, un, length(up - ubo.camPos_fov.xyz), uAlb, uRgh, uMet);
+
+            // Direct sun (unshadowed by water via mask 0x01!) + subtle animated caustics in direct light
+            float sunVis = traceShadow(up + un * 0.025, sunDir, 60.0) ? 0.0 : 1.0;
+            float ndl = max(dot(un, sunDir), 0.0);
+            float caust = waterCaustics(up, tAnim * max(ubo.waterParams.y, 0.0));
+            float caustStr = max(ubo.waterParams.w, 0.0);
+            vec3 direct = ubo.sunColor_fogDensity.rgb * ubo.sunDir_intensity.w * ndl * sunVis * (1.0 + caust * caustStr);
+            // Overhead skylight ambient bounce from the single oculus (light, clean, no muddy tint)
+            vec3 skyBounce = sampleRadianceCascade(up + un * 0.25, un) * ubo.skyTop_giStrength.w;
+            // Subtle skylight opening fill for submerged floor directly beneath the oculus
+            float oculusVis = traceShadow(up + un * 0.025, vec3(0.0, 1.0, 0.0), 20.0) ? 0.0 : 1.0;
+            skyBounce += vec3(0.45, 0.55, 0.65) * (0.28 + 0.55 * oculusVis * (1.0 + caust * 0.65));
+            underCol = (uAlb * INV_PI) * direct + uAlb * skyBounce * 0.62;
+        }
+
+        // Exact Beer-Lambert volumetric absorption from distance tWater to pool bottom
+        vec3 absorption = exp(-vec3(0.42, 0.14, 0.06) * max(ubo.waterParams.z, 0.05) * tWater);
+        vec3 refracted = underCol * absorption;
+
+        // Pure dielectric Fresnel mix (zero diffuse albedo on water surface!)
+        vec3 waterFinal = mix(refracted, waterRefl, F);
+
+        // Strictly unjittered Motion Vectors & non-linear depth for DLSS RR
+        vec2 mvec = computeUnjitteredMotionVec(wp);
+        float zNear = 0.1, zFar = MAX_DIST;
+        float zView = max(dot(wp - ubo.camPos_fov.xyz, ubo.camForward_frame.xyz), zNear);
+        float ndcDepth = clamp((zFar * (zView - zNear)) / (zView * (zFar - zNear)), 0.0, 1.0);
+
+        imageStore(gAlbedoMetal,   px, vec4(0.0, 0.0, 0.0, 0.0));
+        imageStore(gNormalRough,   px, vec4(wn, 0.01));
+        // Store reflHitDist in gWorldPosDepth.w so pathtrace.comp writes it directly to gSpecHitDist!
+        imageStore(gWorldPosDepth, px, vec4(wp, reflHitDist));
+        imageStore(gEmissiveCoat,  px, vec4(waterFinal, 1.0));
+        imageStore(gDepth,         px, vec4(ndcDepth, 0.0, 0.0, 0.0));
+        imageStore(gMotionVec,     px, vec4(mvec, 0.0, 0.0));
+        imageStore(gReactiveMask,  px, vec4(0.8, 0.0, 0.0, 0.0));
+        imageStore(gRrAlbedo,      px, vec4(0.0, 0.0, 0.0, 1.0));
+        imageStore(gRrSpecAlbedo,  px, vec4(0.02, 0.02, 0.02, 1.0));
+        imageStore(gRrNormals,     px, vec4(wn, 0.0));
+        imageStore(gRrRoughness,   px, vec4(0.01, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    // 2. Real Tempered Architectural Glass Handling (Fresnel Reflection + IOR 1.52 Refraction + Edge Tint)
+    if (hitMat.pbr_params.z > 0.5) {
+        vec3 gp = ro + rd * hit.t;
+        vec3 gn = hit.normal;
+        if (dot(gn, rd) > 0.0) gn = -gn;
+
+        float cosTheta = clamp(dot(-rd, gn), 0.0, 1.0);
+        // Physical Schlick Fresnel for architectural glass (IOR = 1.52 -> F0 = 0.043)
+        float F = 0.043 + (1.0 - 0.043) * pow(1.0 - cosTheta, 5.0);
+        // Subtle crisp tempered-glass edge highlight
+        float edgeGlow = pow(1.0 - cosTheta, 3.0) * 0.14;
+
+        vec3 reflDir = reflect(rd, gn);
+        glassReflAccum = shadeGlassReflection(gp + gn * 0.008, reflDir) * clamp(F + 0.06, 0.0, 0.92);
+        // Slight green-cyan tempered glass absorption tint
+        glassTint = mix(vec3(0.95, 0.99, 0.975), vec3(0.84, 0.94, 0.91), edgeGlow);
+        glassWeight = clamp(F + 0.06, 0.0, 0.92);
+        reactive = 1.0; // Mark glass in DLSS Reactive Mask so reflections stay razor sharp!
+
+        // Trace refracted ray through glass panel into the display case / behind it
+        vec3 refrDir = normalize(refract(rd, gn, 1.0 / 1.52));
+        if (length(refrDir) < 0.01) refrDir = rd;
+        // Blend subtle thin-pane refraction offset so geometry behind glass feels realistically refractive
+        vec3 behindRd = normalize(mix(rd, refrDir, 0.14));
+        HitInfo behind = traceSceneEx(gp + rd * 0.035, behindRd, MAX_DIST, true);
+        if (behind.matId < 0) {
+            vec3 skyBehind = sampleHdri(behindRd) * glassTint * (1.0 - glassWeight) + glassReflAccum;
+            imageStore(gAlbedoMetal,   px, vec4(0.0));
+            imageStore(gNormalRough,   px, vec4(gn, 0.02));
+            imageStore(gWorldPosDepth, px, vec4(gp, hit.t));
+            imageStore(gEmissiveCoat,  px, vec4(skyBehind, 1.0));
+            imageStore(gDepth,         px, vec4(clamp(hit.t / MAX_DIST, 0.0, 1.0), 0.0, 0.0, 0.0));
+            imageStore(gMotionVec,     px, vec4(0.0));
+            imageStore(gReactiveMask,  px, vec4(1.0, 0.0, 0.0, 0.0));
+            imageStore(gRrAlbedo,      px, vec4(0.0));
+            imageStore(gRrSpecAlbedo,  px, vec4(0.043, 0.043, 0.043, 1.0));
+            imageStore(gRrNormals,     px, vec4(gn, 0.0));
+            imageStore(gRrRoughness,   px, vec4(0.02, 0.0, 0.0, 0.0));
+            return;
+        }
+        hit = behind;
+        ro = gp + rd * 0.035;
+        rd = behindRd;
+        hitMat = materials[hit.matId];
+    }
+
+    vec3 p = ro + rd * hit.t;
+    vec3 n = hit.normal;
+    if (dot(n, rd) > 0.0) n = -n;
+
+    vec3 albedo = hitMat.albedo_metallic.rgb * glassTint * (1.0 - glassWeight * 0.55);
+    float metallic = hitMat.albedo_metallic.w;
+    float rough = clamp(hitMat.pbr_params.x, 0.02, 0.98);
+    int detailId = int(hitMat.pbr_params.w + 0.5);
+
+    evaluateMaterialDetailEx(detailId, p, n, length(p - ubo.camPos_fov.xyz), albedo, rough, metallic);
+    applyBindlessMaterialTextures(hitMat, hit.uv, p, n, albedo, rough);
+    // Apply projected OBB decals right after primary hit P before lighting/PT!
+    applyProjectedDecals(p, n, albedo, rough, metallic, reactive);
+
+    // Mark pure mirrors (r < 0.05) and glass in Reactive Mask for DLSS!
+    if (rough < 0.05) reactive = 1.0;
+
+    // Strictly unjittered Motion Vectors (prevUV - currUV) from currViewProj/prevViewProj -> (0,0) in static scenes
+    vec2 mvec = computeUnjitteredMotionVec(p);
+
+    float linearDist = length(p - ubo.camPos_fov.xyz);
+    // Perspective non-linear depth [0..1] for DLSS
+    float zNear = 0.1, zFar = MAX_DIST;
+    float zView = max(dot(p - ubo.camPos_fov.xyz, ubo.camForward_frame.xyz), zNear);
+    float ndcDepth = clamp((zFar * (zView - zNear)) / (zView * (zFar - zNear)), 0.0, 1.0);
+
+    vec3 emissiveTotal = hitMat.emissive_strength.rgb * hitMat.emissive_strength.w + glassReflAccum;
+
+    imageStore(gAlbedoMetal,   px, vec4(albedo, metallic));
+    imageStore(gNormalRough,   px, vec4(n, rough));
+    imageStore(gWorldPosDepth, px, vec4(p, linearDist));
+    imageStore(gEmissiveCoat,  px, vec4(emissiveTotal, glassWeight));
+    imageStore(gDepth,         px, vec4(ndcDepth, 0.0, 0.0, 0.0));
+    imageStore(gMotionVec,     px, vec4(mvec, 0.0, 0.0));
+    imageStore(gReactiveMask,  px, vec4(reactive, 0.0, 0.0, 0.0));
+
+    // Write clean DLSS Ray Reconstruction guide buffers
+    vec3 diffAlb = albedo * (1.0 - metallic);
+    vec3 specF0  = mix(vec3(0.04), albedo, metallic);
+    imageStore(gRrAlbedo,      px, vec4(diffAlb, 1.0));
+    imageStore(gRrSpecAlbedo,  px, vec4(specF0, 1.0));
+    imageStore(gRrNormals,     px, vec4(n, 0.0));
+    imageStore(gRrRoughness,   px, vec4(rough, 0.0, 0.0, 0.0));
+}

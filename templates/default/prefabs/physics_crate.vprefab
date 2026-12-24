@@ -1,0 +1,46 @@
+{
+  "format": "vero.vprefab",
+  "name": "PhysicsCrate",
+  "components": {
+    "Transform": {
+      "position": [
+        0.0,
+        2.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "MeshRenderer": {
+      "primitive": "box",
+      "mesh": "",
+      "tlasMask": 1
+    },
+    "Material": {
+      "path": "materials/concrete.vmat"
+    },
+    "RigidBody": {
+      "motionType": "dynamic",
+      "mass": 12.0,
+      "friction": 0.6,
+      "restitution": 0.25,
+      "useJolt": true
+    },
+    "Collider": {
+      "shape": "box",
+      "halfExtents": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  }
+}

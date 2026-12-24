@@ -1,0 +1,23 @@
+{
+  "format": "vero.venv",
+  "version": "0.5.0",
+  "hdri": "assets/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+  "sunDir": [
+    0.38,
+    0.74,
+    -0.55
+  ],
+  "sunIntensity": 4.6,
+  "sunColor": [
+    1.0,
+    0.96,
+    0.89
+  ],
+  "fogDensity": 0.0028,
+  "exposure": 0.96,
+  "giStrength": 1.15,
+  "reflectionStrength": 1.0,
+  "tonemap": "AgX",
+  "autoExposure": true,
+  "lut": ""
+}

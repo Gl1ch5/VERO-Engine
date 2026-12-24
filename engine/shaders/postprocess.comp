@@ -1,0 +1,247 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+// Pass 6: Mini-ReShade (AgX / ACES Filmic / Khronos PBR Neutral / Reinhard + EV/Auto-Exposure + 3D LUT) + PS1 HUD
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, binding = 4)  readonly  uniform image2D gAlbedoMetal;
+layout(rgba16f, binding = 5)  readonly  uniform image2D gNormalRough;
+layout(rgba32f, binding = 6)  readonly  uniform image2D gWorldPosDepth;
+layout(rgba16f, binding = 8)  readonly  uniform image2D imgDirectIrrad;
+layout(rgba16f, binding = 9)  readonly  uniform image2D imgGI;
+layout(rgba16f, binding = 18) readonly  uniform image2D imgDenoisedRefl;
+
+layout(rgba16f, binding = 21) readonly  uniform image2D imgHdrInput;  // Native renderW x renderH
+layout(rgba16f, binding = 22) readonly  uniform image2D imgHdrOutput; // DLSS upscaled displayW x displayH
+layout(rgba8,   binding = 23) readonly  uniform image2D imgHud;       // PS1-Era Minimalist HUD
+layout(rgba8,   binding = 15) writeonly uniform image2D imgFinal;     // Final swapchain output
+layout(rgba16f, binding = 40) readonly  uniform image2D imgVolFog;    // Half-res volumetric fog/god rays
+
+// 0. AgX Filmic
+vec3 agxDefaultContrastApprox(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return + 15.5     * x4 * x2
+           - 40.14    * x4 * x
+           + 31.96    * x4
+           - 6.868    * x2 * x
+           + 0.4298   * x2
+           + 0.1191   * x
+           - 0.00232;
+}
+
+vec3 agxToneMap(vec3 val) {
+    const mat3 agx_mat = mat3(
+        0.842479062253094,  0.0423282422610123, 0.0423756549057051,
+        0.0784335999999992, 0.878468636469772,  0.0784336,
+        0.0792237451477643, 0.0791661274605434, 0.879142973793104
+    );
+    const mat3 agx_mat_inv = mat3(
+        1.19687900512017,   -0.0528968517574562, -0.0529716355144438,
+        -0.0980208811401368, 1.15190312990417,   -0.0980434501171241,
+        -0.0990297440797205, -0.0989611768448433, 1.15107367264116
+    );
+    const float min_ev = -12.47393;
+    const float max_ev = 4.026069;
+
+    val = max(val, vec3(1e-6));
+    val = agx_mat * val;
+    val = clamp(log2(val), min_ev, max_ev);
+    val = (val - min_ev) / (max_ev - min_ev);
+    val = agxDefaultContrastApprox(val);
+    val = agx_mat_inv * val;
+    return clamp(val, 0.0, 1.0);
+}
+
+// 1. ACES Filmic (Stephen Hill RRT + ODT fit)
+vec3 acesFilmicToneMap(vec3 color) {
+    const mat3 ACESInputMat = mat3(
+        0.59719, 0.07600, 0.02840,
+        0.35458, 0.90834, 0.13383,
+        0.04823, 0.01566, 0.83777
+    );
+    const mat3 ACESOutputMat = mat3(
+         1.60475, -0.10208, -0.00327,
+        -0.53108,  1.10813, -0.07276,
+        -0.07367, -0.00605,  1.07602
+    );
+    vec3 v = ACESInputMat * max(color, vec3(0.0));
+    vec3 a = v * (v + 0.0245786) - 0.000090537;
+    vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+    return clamp(ACESOutputMat * (a / b), 0.0, 1.0);
+}
+
+// 2. Khronos PBR Neutral Tone Mapper (Official Specification)
+vec3 khronosPbrNeutralToneMap(vec3 color) {
+    const float startCompression = 0.8 - 0.04;
+    const float desaturation = 0.15;
+
+    color = max(color, vec3(0.0));
+    float x = min(color.r, min(color.g, color.b));
+    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    color -= offset;
+
+    float peak = max(color.r, max(color.g, color.b));
+    if (peak < startCompression) return clamp(color, 0.0, 1.0);
+
+    const float d = 1.0 - startCompression;
+    float newPeak = 1.0 - d * d / (peak + d - startCompression);
+    color *= newPeak / peak;
+
+    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+    return clamp(mix(color, vec3(newPeak), g), 0.0, 1.0);
+}
+
+// 3. Reinhard (Extended Luminance-Preserving)
+vec3 reinhardToneMap(vec3 color) {
+    color = max(color, vec3(0.0));
+    float lIn = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    if (lIn < 1e-5) return vec3(0.0);
+    const float whitePt2 = 16.0; // Lwhite = 4.0
+    float lOut = (lIn * (1.0 + lIn / whitePt2)) / (1.0 + lIn);
+    return clamp(color * (lOut / lIn), 0.0, 1.0);
+}
+
+vec3 applyToneMap(vec3 hdr, int mode) {
+    if (mode == 1) return acesFilmicToneMap(hdr);
+    if (mode == 2) return khronosPbrNeutralToneMap(hdr);
+    if (mode == 3) return reinhardToneMap(hdr);
+    return agxToneMap(hdr);
+}
+
+vec3 applyLut3D(vec3 srgb, float lutSize, float intensity) {
+    if (lutSize < 2.0 || intensity <= 0.001) return srgb;
+    vec3 c = clamp(srgb, 0.0, 1.0);
+    vec3 uvw = (c * (lutSize - 1.0) + 0.5) / lutSize;
+    vec3 graded = textureLod(uLut3D, uvw, 0.0).rgb;
+    return mix(c, graded, clamp(intensity, 0.0, 1.0));
+}
+
+float getEffectiveExposure() {
+    float baseExp = ubo.flags.w;
+    float evMult  = exp2(ubo.colorParams.y);
+    float autoExpMult = (ubo.colorParams.z > 0.5) ? clamp(autoExp.adaptedExposure, 0.05, 32.0) : 1.0;
+    return baseExp * evMult * autoExpMult;
+}
+
+vec3 loadMapped(ivec2 p, ivec2 renDims, ivec2 dispDims, bool useDlss, float expMul, int tmMode) {
+    ivec2 cp = clamp(p, ivec2(0), dispDims - 1);
+    ivec2 rp = clamp(ivec2((vec2(cp) + 0.5) * (vec2(renDims) / vec2(dispDims))), ivec2(0), renDims - 1);
+    vec3 hdr = useDlss ? imageLoad(imgHdrOutput, cp).rgb : imageLoad(imgHdrInput, rp).rgb;
+    return applyToneMap(hdr * expMul, tmMode);
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dispDims = ivec2(ubo.skyHorizon_reflStr.xy);
+    if (px.x >= dispDims.x || px.y >= dispDims.y) return;
+
+    ivec2 renDims = ivec2(ubo.renderParams.xy);
+    ivec2 renPx = clamp(ivec2((vec2(px) + 0.5) * (vec2(renDims) / vec2(dispDims))), ivec2(0), renDims - 1);
+
+    int debugMode = int(ubo.flags.x + 0.5);
+    bool useDlss = ((int(ubo.skyHorizon_reflStr.z + 0.5) & 1) != 0);
+    int tmMode = int(ubo.colorParams.x + 0.5);
+    float expMul = getEffectiveExposure();
+    float lutSize = ubo.extraParams.z;
+    float lutIntensity = ubo.colorParams.w;
+
+    vec3 outSrgb = vec3(0.0);
+    if (debugMode == 1) {
+        vec3 gi = imageLoad(imgGI, renPx).rgb * expMul;
+        outSrgb = pow(applyToneMap(gi, tmMode), vec3(1.0 / 2.2));
+    } else if (debugMode == 2) {
+        vec3 rf = imageLoad(imgDenoisedRefl, renPx).rgb * expMul;
+        outSrgb = pow(applyToneMap(rf, tmMode), vec3(1.0 / 2.2));
+    } else if (debugMode == 3) {
+        float ao = imageLoad(imgGI, renPx).a;
+        outSrgb = vec3(ao);
+    } else if (debugMode == 4) {
+        vec4 pd = imageLoad(gWorldPosDepth, renPx);
+        vec3 n = normalize(imageLoad(gNormalRough, renPx).xyz);
+        outSrgb = (pd.w < 0.0) ? vec3(0.05) : (n * 0.5 + 0.5);
+    } else if (debugMode == 5) {
+        vec3 alb = imageLoad(gAlbedoMetal, renPx).rgb;
+        outSrgb = pow(clamp(alb, 0.0, 1.0), vec3(1.0 / 2.2));
+    } else if (debugMode == 6) {
+        vec3 dir = imageLoad(imgDirectIrrad, renPx).rgb * expMul;
+        outSrgb = pow(applyToneMap(dir, tmMode), vec3(1.0 / 2.2));
+    } else {
+        vec3 hdr = useDlss ? imageLoad(imgHdrOutput, px).rgb : imageLoad(imgHdrInput, renPx).rgb;
+
+        // Bilateral-filtered half-res Volumetric Fog / God Rays composite BEFORE tone mapping
+        if (ubo.fogParams.x > 0.0001 && ubo.fogParams.w > 0.001) {
+            ivec2 halfDims = max(renDims / 2, ivec2(1));
+            ivec2 hCenter = clamp(renPx / 2, ivec2(0), halfDims - 1);
+            float centerD = imageLoad(gWorldPosDepth, renPx).w;
+            if (centerD < 0.0) centerD = 100.0;
+            vec4 fogSum = vec4(0.0);
+            float wSum = 0.0;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    ivec2 hp = clamp(hCenter + ivec2(dx, dy), ivec2(0), halfDims - 1);
+                    ivec2 fp = clamp(hp * 2 + ivec2(1), ivec2(0), renDims - 1);
+                    float sd = imageLoad(gWorldPosDepth, fp).w;
+                    if (sd < 0.0) sd = 100.0;
+                    float dw = exp(-abs(sd - centerD) * 0.45);
+                    float sw = (dx == 0 && dy == 0) ? 1.0 : ((dx == 0 || dy == 0) ? 0.65 : 0.4);
+                    float w = dw * sw;
+                    fogSum += imageLoad(imgVolFog, hp) * w;
+                    wSum += w;
+                }
+            }
+            vec4 fog = fogSum / max(wSum, 1e-4);
+            hdr = hdr * fog.a + fog.rgb;
+        }
+
+        // Subtle bloom around bright skylight rims
+        float bloomStr = ubo.postParams.x;
+        if (bloomStr > 0.001) {
+            vec3 bloom = vec3(0.0);
+            const ivec2 offs[4] = ivec2[4](ivec2(-2, 0), ivec2(2, 0), ivec2(0, -2), ivec2(0, 2));
+            for (int i = 0; i < 4; ++i) {
+                ivec2 q = clamp(px + offs[i], ivec2(0), dispDims - 1);
+                ivec2 rq = clamp(renPx + offs[i], ivec2(0), renDims - 1);
+                vec3 c = useDlss ? imageLoad(imgHdrOutput, q).rgb : imageLoad(imgHdrInput, rq).rgb;
+                float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                bloom += c * max(lum - 1.45, 0.0) / max(lum, 0.001);
+            }
+            hdr += (bloom * 0.25) * bloomStr;
+        }
+
+        vec3 mapped = applyToneMap(hdr * expMul, tmMode);
+
+        // Lightweight edge-directed FXAA when DLSS is OFF
+        if (!useDlss) {
+            vec3 cN = loadMapped(px + ivec2(0, -1), renDims, dispDims, false, expMul, tmMode);
+            vec3 cS = loadMapped(px + ivec2(0,  1), renDims, dispDims, false, expMul, tmMode);
+            vec3 cW = loadMapped(px + ivec2(-1, 0), renDims, dispDims, false, expMul, tmMode);
+            vec3 cE = loadMapped(px + ivec2( 1, 0), renDims, dispDims, false, expMul, tmMode);
+            float lM = luma(mapped), lN = luma(cN), lS = luma(cS), lW = luma(cW), lE = luma(cE);
+            float lMin = min(lM, min(min(lN, lS), min(lW, lE)));
+            float lMax = max(lM, max(max(lN, lS), max(lW, lE)));
+            float contrast = lMax - lMin;
+            if (contrast > max(0.045, lMax * 0.12)) {
+                bool horiz = abs(lN + lS - 2.0 * lM) >= abs(lW + lE - 2.0 * lM);
+                vec3 blendCol = horiz ? (cN + cS) * 0.5 : (cW + cE) * 0.5;
+                float blendAmt = clamp((contrast - 0.045) * 2.2, 0.0, 0.55);
+                mapped = mix(mapped, blendCol, blendAmt);
+            }
+        }
+
+        vec2 vuv = (vec2(px) + 0.5) / vec2(dispDims) - 0.5;
+        float vig = 1.0 - dot(vuv, vuv) * 0.10;
+        outSrgb = pow(clamp(mapped * vig, 0.0, 1.0), vec3(1.0 / 2.2));
+        // Apply 3D LUT .cube after tone mapping & sRGB transfer
+        outSrgb = applyLut3D(outSrgb, lutSize, lutIntensity);
+    }
+
+    // Composite PS1-Era Minimalist HUD directly inside Vulkan (sharp pixels, never graded by LUT!)
+    vec4 hud = imageLoad(imgHud, px);
+    outSrgb = mix(outSrgb, hud.rgb, hud.a);
+
+    imageStore(imgFinal, px, vec4(outSrgb, 1.0));
+}

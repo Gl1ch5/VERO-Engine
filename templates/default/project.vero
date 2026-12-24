@@ -1,0 +1,14 @@
+{
+  "name": "VERO Default Project",
+  "description": "Hardware Path Tracing starter project with Jolt Physics, XPBD Rope, and JS/C++ Hot-Reload.",
+  "icon": "icon.png",
+  "engine_version": "0.5.0",
+  "main_scene": "scenes/main.vscene",
+  "render": {
+    "spp": 1,
+    "bounces": 2,
+    "reconstruct": "DLSS_RR",
+    "dlss_mode": "Quality",
+    "fog": false
+  }
+}

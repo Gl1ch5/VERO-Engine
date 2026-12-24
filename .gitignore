@@ -1,0 +1,35 @@
+# Compiled binaries & libraries (never commit proprietary DLLs or executables)
+*.exe
+*.dll
+*.pdb
+*.so
+*.dylib
+*.lib
+*.a
+*.o
+*.obj
+*.spv
+
+# Heavy binary assets & caches
+*.glb
+*.gltf
+*.hdr
+*.exr
+*.dds
+*.ktx2
+*.bin
+*.cube
+
+# Build & packaging directories
+build/
+dist/
+out/
+sl_bins/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log
+*.bmp
