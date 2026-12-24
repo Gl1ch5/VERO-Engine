@@ -43,6 +43,40 @@ struct Quat {
         float yaw = std::atan2(siny_cosp, cosy_cosp);
         return Vec3(roll * R2D, pitch * R2D, yaw * R2D);
     }
+
+    Quat normalized() const {
+        float l = std::sqrt(x*x + y*y + z*z + w*w);
+        if (l < 1e-6f) return {0, 0, 0, 1};
+        return {x/l, y/l, z/l, w/l};
+    }
+
+    static Quat mul(const Quat& a, const Quat& b) {
+        return {
+            a.w*b.x + a.x*b.w + a.y*b.z - a.z*b.y,
+            a.w*b.y - a.x*b.z + a.y*b.w + a.z*b.x,
+            a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w,
+            a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z
+        };
+    }
+
+    Vec3 rotateVec(const Vec3& v) const {
+        Vec3 qv(x, y, z);
+        Vec3 t = aether::cross(qv, v) * 2.0f;
+        return v + t * w + aether::cross(qv, t);
+    }
+
+    Mat4 toMat4() const {
+        Quat q = normalized();
+        float xx = q.x*q.x, yy = q.y*q.y, zz = q.z*q.z;
+        float xy = q.x*q.y, xz = q.x*q.z, yz = q.y*q.z;
+        float wx = q.w*q.x, wy = q.w*q.y, wz = q.w*q.z;
+        Mat4 m{};
+        m.m[0] = 1.0f - 2.0f*(yy + zz); m.m[4] = 2.0f*(xy - wz);        m.m[8]  = 2.0f*(xz + wy);        m.m[12] = 0.0f;
+        m.m[1] = 2.0f*(xy + wz);        m.m[5] = 1.0f - 2.0f*(xx + zz); m.m[9]  = 2.0f*(yz - wx);        m.m[13] = 0.0f;
+        m.m[2] = 2.0f*(xz - wy);        m.m[6] = 2.0f*(yz + wx);        m.m[10] = 1.0f - 2.0f*(xx + yy); m.m[14] = 0.0f;
+        m.m[3] = 0.0f;                  m.m[7] = 0.0f;                  m.m[11] = 0.0f;                  m.m[15] = 1.0f;
+        return m;
+    }
 };
 
 struct TransformComponent {
@@ -51,8 +85,28 @@ struct TransformComponent {
     Quat rotationQuat{};
     Vec3 scale{1.0f, 1.0f, 1.0f};
 
+    Vec3 prevPosition{0.0f, 0.0f, 0.0f};
+    bool hasPrevPos = false;
+    Vec3 worldPosition{0.0f, 0.0f, 0.0f};
+    Quat worldRotation{};
+    Vec3 worldScale{1.0f, 1.0f, 1.0f};
+    Mat4 localMatrix{};
+    Mat4 worldMatrix{};
+
     void syncQuatFromEuler() { rotationQuat = Quat::fromEulerDeg(rotationEulerDeg); }
     void syncEulerFromQuat() { rotationEulerDeg = rotationQuat.toEulerDeg(); }
+
+    Mat4 computeLocalMatrix() const {
+        Mat4 r = rotationQuat.toMat4();
+        Mat4 m{};
+        for (int row = 0; row < 3; ++row) {
+            m.m[0*4 + row] = r.m[0*4 + row] * scale.x;
+            m.m[1*4 + row] = r.m[1*4 + row] * scale.y;
+            m.m[2*4 + row] = r.m[2*4 + row] * scale.z;
+        }
+        m.m[12] = position.x; m.m[13] = position.y; m.m[14] = position.z; m.m[15] = 1.0f;
+        return m;
+    }
 };
 
 struct MeshRendererComponent {
@@ -73,8 +127,16 @@ struct MaterialComponent {
     float ior = 1.45f;
     Vec3 emissive{0.0f, 0.0f, 0.0f};
     float emissiveStrength = 0.0f;
+    float transmission = 0.0f;
+    float alphaCutoff = 0.0f;
     bool doubleSided = false;
     bool alphaTest = false;
+    bool worldUV = false;
+    float uvScaleX = 1.0f;
+    float uvScaleY = 1.0f;
+    std::string albedoTex;
+    std::string normalTex;
+    std::string roughnessTex;
 };
 
 enum class BodyMotionType : int { Static = 0, Dynamic = 1, Kinematic = 2 };
@@ -171,8 +233,11 @@ struct AudioSourceComponent {
     bool enabled = false;
     std::string clipPath;
     float volume = 1.0f;
+    float pitch = 1.0f;
     bool loop = false;
     bool spatial = true;
+    bool playOnStart = false;
+    float maxDistance = 25.0f;
 };
 
 struct Entity {
@@ -196,6 +261,31 @@ struct Entity {
     DecalComponent           decal;
     ParticleEmitterComponent particleEmitter;
     AudioSourceComponent     audioSource;
+    std::map<std::string, aether::Json> customComponents;
+};
+
+struct DirtyFlags {
+    bool transformDirty   = true;
+    bool materialDirty    = true;
+    bool geometryDirty    = true;
+    bool lightingDirty    = true;
+    bool textureDirty     = true;
+    bool tlasDirty        = true;
+    bool environmentDirty = true;
+    bool historyDirty     = false;
+
+    void setAll() {
+        transformDirty = materialDirty = geometryDirty = lightingDirty =
+        textureDirty = tlasDirty = environmentDirty = true;
+    }
+    void clearAll() {
+        transformDirty = materialDirty = geometryDirty = lightingDirty =
+        textureDirty = tlasDirty = environmentDirty = historyDirty = false;
+    }
+    bool any() const {
+        return transformDirty || materialDirty || geometryDirty || lightingDirty ||
+               textureDirty || tlasDirty || environmentDirty;
+    }
 };
 
 class ECSWorld {
@@ -203,6 +293,45 @@ public:
     std::vector<Entity> entities;
     uint32_t nextNumericId = 1;
     bool dirty = true;
+    DirtyFlags dirtyFlags;
+
+    void updateHierarchyTransforms() {
+        std::unordered_map<std::string, size_t> uidMap;
+        uidMap.reserve(entities.size());
+        for (size_t i = 0; i < entities.size(); ++i) {
+            uidMap[entities[i].uid] = i;
+            entities[i].transform.localMatrix = entities[i].transform.computeLocalMatrix();
+        }
+        std::vector<bool> resolved(entities.size(), false);
+        auto resolve = [&](auto& self, size_t idx, int depth) -> void {
+            if (resolved[idx] || depth > 32) return;
+            Entity& e = entities[idx];
+            if (!e.parentUid.empty()) {
+                auto it = uidMap.find(e.parentUid);
+                if (it != uidMap.end() && it->second != idx) {
+                    self(self, it->second, depth + 1);
+                    const Entity& p = entities[it->second];
+                    e.transform.worldMatrix = Mat4::mul(p.transform.worldMatrix, e.transform.localMatrix);
+                    Vec3 scaledLocal(e.transform.position.x * p.transform.worldScale.x,
+                                     e.transform.position.y * p.transform.worldScale.y,
+                                     e.transform.position.z * p.transform.worldScale.z);
+                    e.transform.worldPosition = p.transform.worldPosition + p.transform.worldRotation.rotateVec(scaledLocal);
+                    e.transform.worldRotation = Quat::mul(p.transform.worldRotation, e.transform.rotationQuat).normalized();
+                    e.transform.worldScale    = Vec3(p.transform.worldScale.x * e.transform.scale.x,
+                                                     p.transform.worldScale.y * e.transform.scale.y,
+                                                     p.transform.worldScale.z * e.transform.scale.z);
+                    resolved[idx] = true;
+                    return;
+                }
+            }
+            e.transform.worldMatrix   = e.transform.localMatrix;
+            e.transform.worldPosition = e.transform.position;
+            e.transform.worldRotation = e.transform.rotationQuat.normalized();
+            e.transform.worldScale    = e.transform.scale;
+            resolved[idx] = true;
+        };
+        for (size_t i = 0; i < entities.size(); ++i) resolve(resolve, i, 0);
+    }
 
     void clear() {
         entities.clear();

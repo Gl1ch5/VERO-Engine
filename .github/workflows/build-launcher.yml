@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag to update"
         required: false
-        default: "v0.5.0"
+        default: "v0.6.0"
   push:
     branches: [ "main" ]
     paths:
@@ -44,7 +44,7 @@ jobs:
           cl.exe /nologo /std:c++20 /O2 /EHsc /DUNICODE /D_UNICODE /Iwv2_sdk\build\native\include /Fe:build_launcher\VeroLauncher.exe launcher\native\vero_launcher.cpp build_launcher\vero_launcher.res wv2_sdk\build\native\x64\WebView2Loader.dll.lib /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib dwmapi.lib ole32.lib shell32.lib shlwapi.lib comdlg32.lib winhttp.lib uuid.lib
           copy /Y wv2_sdk\build\native\x64\WebView2Loader.dll build_launcher\WebView2Loader.dll
 
-      - name: Build Inno Setup Installer (VeroLauncher-0.5.0-Setup.exe)
+      - name: Build Inno Setup Installer (VeroLauncher-0.6.0-Setup.exe)
         shell: pwsh
         run: |
           $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
@@ -64,13 +64,13 @@ jobs:
           & $iscc "launcher\installer\vero_launcher.iss"
           Get-ChildItem dist\
 
-      - name: Upload VeroLauncher-0.5.0-Setup.exe to Release v0.5.0
+      - name: Upload VeroLauncher-0.6.0-Setup.exe to Release v0.6.0
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.event.inputs.release_tag }}"
-          if (-not $tag) { $tag = "v0.5.0" }
-          gh release delete-asset $tag VeroLauncher-0.5.0-win64.exe --yes 2>$null || $true
-          gh release upload $tag dist\VeroLauncher-0.5.0-Setup.exe --clobber
-          Write-Host "Uploaded VeroLauncher-0.5.0-Setup.exe to release $tag"
+          if (-not $tag) { $tag = "v0.6.0" }
+          gh release delete-asset $tag VeroLauncher-0.6.0-win64.exe --yes 2>$null || $true
+          gh release upload $tag dist\VeroLauncher-0.6.0-Setup.exe --clobber
+          Write-Host "Uploaded VeroLauncher-0.6.0-Setup.exe to release $tag"

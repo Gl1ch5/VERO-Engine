@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VERO Project Manifest (project.vero)",
+  "type": "object",
+  "required": [
+    "name",
+    "engine_version",
+    "main_scene"
+  ],
+  "properties": {
+    "format": {
+      "const": "vero.project"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "main_scene": {
+      "type": "string"
+    },
+    "render": {
+      "type": "object"
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

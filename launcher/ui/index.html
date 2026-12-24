@@ -25,6 +25,24 @@
           <span>Projects</span>
         </button>
 
+        <button class="nav-item" data-tab="templates">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5" />
+            <rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5" />
+            <rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5" />
+            <rect x="13" y="13" width="7.5" height="7.5" rx="1.5" />
+          </svg>
+          <span>Templates</span>
+        </button>
+
+        <button class="nav-item" data-tab="learn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
+          <span>Learn</span>
+        </button>
+
         <button class="nav-item" data-tab="engine">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3.5L3.8 8.2L12 12.9L20.2 8.2L12 3.5Z" fill="currentColor" fill-opacity="0.16" />
@@ -52,7 +70,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <span class="mono-meta" id="launcher-ver">v0.5.0</span>
+        <span class="mono-meta" id="launcher-ver">v0.6.0</span>
         <span class="mono-meta" id="repo-label">Gl1ch5/VERO-Engine</span>
       </div>
     </aside>
@@ -129,6 +147,43 @@
           </label>
           <div class="form-footer">
             <button class="btn-primary" id="btn-save-settings">Save settings</button>
+          </div>
+        </div>
+      </section>
+    
+      <section class="view" id="view-templates" style="display:none;">
+        <div class="view-header">
+          <div>
+            <h1>Project Templates</h1>
+            <p class="subtitle">Download official templates directly from GitHub or launch new projects from installed starters.</p>
+          </div>
+          <button class="btn primary" id="btn-refresh-templates">Refresh Catalog</button>
+        </div>
+        <div id="templates-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:16px;"></div>
+      </section>
+
+      <section class="view" id="view-learn" style="display:none;">
+        <div class="view-header">
+          <div>
+            <h1>Learn &amp; AI-First Docs</h1>
+            <p class="subtitle">Quick links to VERO Engine v0.6.0 architecture, AI agent API, and schemas.</p>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:16px;">
+          <div class="card" style="padding:16px;border:1px solid #262930;border-radius:10px;background:#121316;">
+            <h3>AGENTS.md</h3>
+            <p style="font-size:13px;opacity:.75;margin:8px 0 12px;">Modular architecture guide, VERO Grid rules, and CLI smoke-test workflow.</p>
+            <button class="btn" onclick="veroRpc('open_doc',{doc:'AGENTS.md'})">Open Guide</button>
+          </div>
+          <div class="card" style="padding:16px;border:1px solid #262930;border-radius:10px;background:#121316;">
+            <h3>AI-First HTTP API</h3>
+            <p style="font-size:13px;opacity:.75;margin:8px 0 12px;">Control ECS, physics, camera, play/stop, undo/redo and batch commands on port 7777.</p>
+            <button class="btn" onclick="veroRpc('open_doc',{doc:'docs/API_LLM.md'})">Open API Docs</button>
+          </div>
+          <div class="card" style="padding:16px;border:1px solid #262930;border-radius:10px;background:#121316;">
+            <h3>v0.6.0 Changelog</h3>
+            <p style="font-size:13px;opacity:.75;margin:8px 0 12px;">Procedural Nishita skybox, VERO Grid PBR, 3D audio, ImGuizmo, and audit fixes.</p>
+            <button class="btn" onclick="veroRpc('open_doc',{doc:'CHANGELOG.md'})">View Changelog</button>
           </div>
         </div>
       </section>

@@ -1,0 +1,117 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "env": "scenes/default.venv",
+  "entities": [
+    {
+      "id": "ent_camera_main",
+      "name": "MainCamera",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.8,
+            5.5
+          ],
+          "rotation": [
+            -8.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Camera": {
+          "fov": 74.0,
+          "primary": true
+        }
+      }
+    },
+    {
+      "id": "ent_floor",
+      "name": "Floor_Grid",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            20.0,
+            0.5,
+            20.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            20.0,
+            0.5,
+            20.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_ref_cube",
+      "name": "ReferenceCube_1M",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    }
+  ]
+}

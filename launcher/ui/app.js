@@ -1,5 +1,5 @@
 let state = {
-  launcherVersion: "0.5.0",
+  launcherVersion: "0.6.0",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   projects: [],
@@ -87,7 +87,7 @@ function renderProjects() {
           <div class="project-title">${escapeHtml(p.name)}</div>
           <div class="project-path">${escapeHtml(p.folder || p.path)}</div>
         </div>
-        <span class="mono-meta">v${escapeHtml(p.engineVersion || "0.5.0")}</span>
+        <span class="mono-meta">v${escapeHtml(p.engineVersion || "0.6.0")}</span>
       </div>
       <p class="muted">${escapeHtml(p.description || "VERO Engine project")}</p>
       <div class="project-actions">
@@ -265,7 +265,7 @@ async function initApp() {
     const desc = document.getElementById("new-proj-desc").value;
     const dir = document.getElementById("new-proj-dir").value;
     const icon = document.getElementById("new-proj-icon").value;
-    const res = await callNative("create_project", { name, description: desc, targetDir: dir, iconPath: icon });
+    const res = await callNative("create_project", { name, description: desc, template: (document.getElementById("tpl-select") ? document.getElementById("tpl-select").value : "first_person"), targetDir: dir, iconPath: icon });
     if (res.ok) {
       state.projects = res.projects;
       renderProjects();
@@ -299,3 +299,60 @@ async function initApp() {
 }
 
 window.addEventListener("DOMContentLoaded", initApp);
+
+// ---- VERO Hub v0.6.0: Downloadable Templates & Unity Hub / UE5 Actions ----
+async function veroRpc(method, params) {
+  if (typeof apiCall === 'function') return await apiCall(method, params || {});
+  return { ok: false };
+}
+
+async function loadTemplatesCatalog() {
+  const grid = document.getElementById('templates-grid');
+  if (!grid) return;
+  grid.innerHTML = '<div style="opacity:.7">Loading template catalog...</div>';
+  const res = await veroRpc('list_templates', {});
+  if (!res || !res.ok || !res.templates) {
+    grid.innerHTML = '<div style="opacity:.7">Unable to load templates.</div>';
+    return;
+  }
+  grid.innerHTML = res.templates.map(t => `
+    <div style="padding:16px;border:1px solid #262930;border-radius:10px;background:#121316;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:15px;">${t.name}</strong>
+          <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:#1e222a;color:#93c5fd;">${t.tag}</span>
+        </div>
+        <p style="font-size:12.5px;opacity:.75;line-height:1.45;">${t.description}</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">
+        <span style="font-size:11.5px;color:${t.installed ? '#4ade80' : '#fbbf24'};">${t.installed ? 'Installed' : 'Available Online'}</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" onclick="downloadVeroTemplate('${t.id}','${t.downloadUrl}',this)">${t.installed ? 'Re-Download' : 'Download'}</button>
+          <button class="btn primary" onclick="useVeroTemplate('${t.id}')">Use</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function downloadVeroTemplate(id, url, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+  const res = await veroRpc('download_template', { id, url });
+  if (btn) { btn.disabled = false; btn.textContent = res && res.ok ? 'Installed' : 'Retry'; }
+  if (res && res.ok) await loadTemplatesCatalog();
+}
+
+function useVeroTemplate(id) {
+  const sel = document.getElementById('tpl-select');
+  if (sel) sel.value = id;
+  const newBtn = document.getElementById('btn-new-project');
+  if (newBtn) newBtn.click();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const refBtn = document.getElementById('btn-refresh-templates');
+  if (refBtn) refBtn.addEventListener('click', loadTemplatesCatalog);
+  document.querySelectorAll('.nav-item[data-tab="templates"]').forEach(el => {
+    el.addEventListener('click', loadTemplatesCatalog);
+  });
+});

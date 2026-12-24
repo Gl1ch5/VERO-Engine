@@ -1,0 +1,150 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "entities": [
+    {
+      "id": "ml_floor",
+      "name": "LabFloor",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            12,
+            0.5,
+            12
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        }
+      }
+    },
+    {
+      "id": "ml_s0",
+      "name": "Chrome",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -3,
+            1,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            0.95,
+            0.95,
+            0.96
+          ],
+          "metallic": 1.0,
+          "roughness": 0.04
+        }
+      }
+    },
+    {
+      "id": "ml_s1",
+      "name": "Gold",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -1,
+            1,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            1.0,
+            0.78,
+            0.34
+          ],
+          "metallic": 1.0,
+          "roughness": 0.18
+        }
+      }
+    },
+    {
+      "id": "ml_s2",
+      "name": "Dielectric",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        }
+      }
+    },
+    {
+      "id": "ml_s3",
+      "name": "Glass",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            3,
+            1,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            0.96,
+            0.99,
+            1.0
+          ],
+          "roughness": 0.02,
+          "transmission": 0.95,
+          "ior": 1.52
+        }
+      }
+    }
+  ]
+}

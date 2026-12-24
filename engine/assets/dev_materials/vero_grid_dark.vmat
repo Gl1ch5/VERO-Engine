@@ -1,0 +1,28 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.0",
+  "name": "vero_grid_dark",
+  "role": "Floors / Roads / Ground",
+  "albedo": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 0.3,
+  "metallic": 0.04,
+  "ior": 1.45,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "albedoTexture": "engine://dev_textures/vero_grid_dark/albedo.png",
+  "normalTexture": "engine://dev_textures/vero_grid_dark/normal.png",
+  "roughnessTexture": "engine://dev_textures/vero_grid_dark/roughness.png"
+}

@@ -1,20 +1,18 @@
 {
   "format": "vero.vscene",
-  "version": "0.5.0",
-  "baseScene": "scenes/white_hall_skylights.aether.json",
+  "version": "0.6.0",
   "env": "scenes/default.venv",
-  "scatter": "scenes/foliage.vscatter",
   "entities": [
     {
       "id": "ent_camera_main",
       "name": "MainCamera",
-      "parent": "",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
             0.0,
-            1.66,
-            9.5
+            1.7,
+            5.0
           ],
           "rotation": [
             0.0,
@@ -30,137 +28,6 @@
         "Camera": {
           "fov": 74.0,
           "primary": true
-        },
-        "Script": {
-          "js": "scripts/player.js",
-          "cppClass": "DemoGame"
-        }
-      }
-    },
-    {
-      "id": "ent_jolt_cube",
-      "name": "JoltFallingCube",
-      "parent": "",
-      "prefab": "prefabs/physics_crate.vprefab",
-      "components": {
-        "Transform": {
-          "position": [
-            2.2,
-            4.2,
-            2.5
-          ],
-          "rotation": [
-            12.0,
-            25.0,
-            0.0
-          ],
-          "scale": [
-            0.75,
-            0.75,
-            0.75
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_xpbd_rope",
-      "name": "HangingCable",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -2.2,
-            3.6,
-            2.5
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
-        },
-        "RopeXPBD": {
-          "segments": 16,
-          "length": 3.4,
-          "radius": 0.035,
-          "substeps": 12,
-          "pinStart": true,
-          "pinEnd": false,
-          "endOffset": [
-            0.8,
-            -3.2,
-            0.3
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_chrome_orb",
-      "name": "ChromeShowcaseOrb",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            0.0,
-            1.55,
-            0.0
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.2,
-            1.2,
-            1.2
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere",
-          "tlasMask": 1
-        },
-        "Material": {
-          "path": "materials/chrome.vmat"
-        }
-      }
-    },
-    {
-      "id": "ent_key_light",
-      "name": "WarmAtriumLight",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            0.0,
-            5.8,
-            1.5
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
-        },
-        "Light": {
-          "type": "point",
-          "color": [
-            1.0,
-            0.95,
-            0.88
-          ],
-          "intensity": 14.0,
-          "radius": 18.0
         }
       }
     }

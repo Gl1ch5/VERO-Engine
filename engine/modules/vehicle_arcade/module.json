@@ -1,0 +1,8 @@
+{
+  "name": "vehicle_arcade",
+  "version": "0.6.0",
+  "author": "VERO Engine Team",
+  "description": "Reference arcade vehicle physics & drift module with custom VehicleController component",
+  "header": "vehicle_arcade_module.hpp",
+  "components": ["VehicleController"]
+}

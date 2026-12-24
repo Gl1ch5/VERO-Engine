@@ -1,0 +1,28 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.0",
+  "name": "vero_grid_blue",
+  "role": "Interactive / Dynamic / Accents",
+  "albedo": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 0.28,
+  "metallic": 0.08,
+  "ior": 1.45,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "albedoTexture": "engine://dev_textures/vero_grid_blue/albedo.png",
+  "normalTexture": "engine://dev_textures/vero_grid_blue/normal.png",
+  "roughnessTexture": "engine://dev_textures/vero_grid_blue/roughness.png"
+}

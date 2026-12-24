@@ -61,7 +61,9 @@ public:
     std::atomic<int> requestedPtBounces{-1};
     std::atomic<int> requestedStepFrames{0};
     std::atomic<float> requestedStepDt{0.0166667f};
+    std::atomic<uint32_t> requestedStepSeed{1337u};
     std::atomic<bool> stepDone{false};
+    std::function<bool(const std::string&, const Json&, Json&)> extendedCommandFn;
 
     std::atomic<bool> screenshotRequested{false};
     std::atomic<int> screenshotPassOverride{-1};
@@ -103,8 +105,8 @@ public:
 
         running = true;
         worker = std::thread([this]() { serveLoop(); });
-        std::cout << "[Aether] AI-Agent HTTP/JSON-RPC Server listening on http://127.0.0.1:" << port << "\n";
-        std::cout << "[Aether] PS1-Era Web HUD available at http://127.0.0.1:" << port << "/ui\n";
+        std::cout << "[VERO] AI-Agent HTTP/JSON-RPC Server listening on http://127.0.0.1:" << port << "\n";
+        std::cout << "[VERO] PS1-Era Web HUD available at http://127.0.0.1:" << port << "/ui\n";
         return true;
     }
 
@@ -251,19 +253,36 @@ private:
             return ok;
         }
         if (act == "step") {
-            int frames = cmd.has("frames") ? std::max(1, std::min(120, int(cmd["frames"].asNum()))) : 1;
+            int frames = cmd.has("frames") ? std::max(1, std::min(240, int(cmd["frames"].asNum()))) : 1;
             float dt = cmd.has("dt") ? float(std::max(0.001, std::min(0.1, cmd["dt"].asNum()))) : (1.0f / 60.0f);
+            uint32_t seed = cmd.has("seed") ? uint32_t(cmd["seed"].asNum()) : 1337u;
             stepDone = false;
             requestedStepDt = dt;
+            requestedStepSeed = seed;
             requestedStepFrames = frames;
-            for (int i = 0; i < 200 && !stepDone.load() && running.load(); ++i) {
+            for (int i = 0; i < 300 && !stepDone.load() && running.load(); ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             Json ok = Json::object();
             ok["ok"] = true;
             ok["steppedFrames"] = frames;
             ok["dt"] = dt;
+            ok["seed"] = double(seed);
             return ok;
+        }
+        if (act == "batch" && cmd.has("commands") && cmd["commands"].isArr()) {
+            Json results = Json::array();
+            for (const auto& sub : cmd["commands"].aval) {
+                results.push(executeSingleCommand(sub));
+            }
+            Json ok = Json::object();
+            ok["ok"] = true;
+            ok["results"] = results;
+            return ok;
+        }
+        if (extendedCommandFn) {
+            Json extResp = Json::object();
+            if (extendedCommandFn(act, cmd, extResp)) return extResp;
         }
         return scene->applyCommand(cmd);
     }

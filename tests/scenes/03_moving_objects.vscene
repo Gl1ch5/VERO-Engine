@@ -1,0 +1,112 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "entities": [
+    {
+      "id": "mo_floor",
+      "name": "Floor",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            15,
+            0.5,
+            15
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            15,
+            0.5,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "id": "mo_dyn1",
+      "name": "FastCube",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -2,
+            4,
+            0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat"
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 5.0
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "mo_dyn2",
+      "name": "FastSphere",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            2,
+            6,
+            0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 3.0
+        },
+        "Collider": {
+          "shape": "sphere",
+          "radius": 0.5
+        }
+      }
+    }
+  ]
+}

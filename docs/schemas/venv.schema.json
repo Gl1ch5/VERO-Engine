@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VERO Environment (.venv)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "vero.venv"
+    },
+    "version": {
+      "type": "string"
+    },
+    "skyMode": {
+      "enum": [
+        "procedural",
+        "hdri"
+      ]
+    },
+    "sunElevation": {
+      "type": "number"
+    },
+    "sunAzimuth": {
+      "type": "number"
+    },
+    "sunIntensity": {
+      "type": "number"
+    },
+    "sunColor": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "turbidity": {
+      "type": "number"
+    },
+    "groundAlbedo": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "hdriPath": {
+      "type": "string"
+    }
+  }
+}

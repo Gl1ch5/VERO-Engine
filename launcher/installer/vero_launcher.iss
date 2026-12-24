@@ -1,6 +1,6 @@
 ; VERO Launcher — Inno Setup Installer Script
 #define MyAppName "VERO Launcher"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.6.0"
 #define MyAppPublisher "VERO Engine"
 #define MyAppURL "https://github.com/Gl1ch5/VERO-Engine"
 #define MyAppExeName "VeroLauncher.exe"

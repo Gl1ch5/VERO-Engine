@@ -14,7 +14,7 @@ struct ProjectManifest {
     std::string name = "VERO Project";
     std::string description;
     std::string icon = "icon.png";
-    std::string engineVersion = "0.5.0";
+    std::string engineVersion = "0.6.0";
     std::string mainScene = "scenes/main.vscene";
     std::string rootDir;
     std::string manifestPath;
@@ -25,6 +25,7 @@ struct ProjectManifest {
     std::string reconstructMode = "DLSS_RR";
     std::string dlssMode = "Quality";
     bool fogEnabled = false;
+    aether::Json inputActions;
 };
 
 struct VMatAsset {
@@ -42,6 +43,10 @@ struct VMatAsset {
     bool alphaTest = false;
     float alphaCutoff = 0.5f;
     int detailType = 0;
+    float transmission = 0.0f;
+    bool worldUV = false;
+    float uvScaleX = 1.0f;
+    float uvScaleY = 1.0f;
 };
 
 class ProjectSystem {
@@ -51,14 +56,33 @@ public:
     std::string activeScenePath;
     std::string activeEnvPath;
     std::string activeScatterPath;
+    std::string activeBaseScenePath;
+    mutable std::unordered_map<std::string, bool> ecsOwnedObjects;
+    mutable std::unordered_map<std::string, bool> ecsOwnedLights;
 
     std::string resolveProjectPath(const std::string& relOrAbs) const {
         if (relOrAbs.empty()) return "";
+        if (relOrAbs.rfind("engine://", 0) == 0) {
+            std::string sub = relOrAbs.substr(9);
+            std::vector<std::filesystem::path> bases = {
+                std::filesystem::path(engineRootDir) / "assets" / sub,
+                std::filesystem::path(engineRootDir) / "engine" / "assets" / sub,
+                std::filesystem::path(engineRootDir) / sub,
+                std::filesystem::path("assets") / sub,
+                std::filesystem::path("engine/assets") / sub
+            };
+            for (const auto& c : bases) {
+                if (std::filesystem::exists(c)) return c.string();
+            }
+            return bases[0].string();
+        }
         std::filesystem::path p(relOrAbs);
         if (p.is_absolute()) return p.string();
         if (!project.rootDir.empty()) {
             auto candidate = std::filesystem::path(project.rootDir) / p;
             if (std::filesystem::exists(candidate)) return candidate.string();
+            auto engCand = std::filesystem::path(engineRootDir) / p;
+            if (std::filesystem::exists(engCand)) return engCand.string();
             return candidate.string();
         }
         return relOrAbs;
@@ -87,7 +111,8 @@ public:
         if (auto* v = root.get("name")) project.name = v->asStr(project.name);
         if (auto* v = root.get("description")) project.description = v->asStr("");
         if (auto* v = root.get("icon")) project.icon = v->asStr("icon.png");
-        if (auto* v = root.get("engine_version")) project.engineVersion = v->asStr("0.5.0");
+        if (auto* v = root.get("engine_version")) project.engineVersion = v->asStr("0.6.0");
+        if (auto* inp = root.get("input")) project.inputActions = *inp;
         if (auto* v = root.get("main_scene")) project.mainScene = v->asStr("scenes/main.vscene");
         if (auto* r = root.get("render")) {
             if (auto* v = r->get("spp")) project.ptSpp = v->asInt(1);
@@ -118,6 +143,14 @@ public:
         if (auto* v = j.get("alphaTest")) out.alphaTest = v->asBool(false);
         if (auto* v = j.get("alphaCutoff")) out.alphaCutoff = float(v->asNum(0.5));
         if (auto* v = j.get("detailType")) out.detailType = v->asInt(0);
+        if (auto* v = j.get("transmission")) out.transmission = float(v->asNum(0.0));
+        if (auto* v = j.get("worldUV")) out.worldUV = v->asBool(false);
+        if (auto* v = j.get("uvScale")) {
+            if (v->isArr() && v->aval.size() >= 2) {
+                out.uvScaleX = float(v->aval[0].asNum(1.0));
+                out.uvScaleY = float(v->aval[1].asNum(1.0));
+            }
+        }
         return true;
     }
 
@@ -132,7 +165,24 @@ public:
             }
         }
         scene.env.sunDir = aether::normalize(ECSWorld::parseVec3(j.get("sunDir"), scene.env.sunDir));
-        if (auto* v = j.get("sunIntensity")) scene.env.sunIntensity = float(v->asNum(scene.env.sunIntensity));
+        if (auto* v = j.get("sunIntensity")) {
+            scene.env.sunIntensity = float(v->asNum(scene.env.sunIntensity));
+            scene.env.sky.sunIntensity = scene.env.sunIntensity;
+        }
+        if (auto* v = j.get("skyMode")) scene.env.sky.skyMode = v->asStr("procedural");
+        if (auto* v = j.get("sunElevation")) scene.env.sky.sunElevationDeg = float(v->asNum(38.0));
+        if (auto* v = j.get("sunAzimuth")) scene.env.sky.sunAzimuthDeg = float(v->asNum(135.0));
+        if (auto* v = j.get("turbidity")) scene.env.sky.turbidity = float(v->asNum(2.6));
+        if (auto* v = j.get("groundAlbedo")) scene.env.sky.groundAlbedo = ECSWorld::parseVec3(v, scene.env.sky.groundAlbedo);
+        if (auto* v = j.get("sunColor")) {
+            scene.env.sunColor = ECSWorld::parseVec3(v, scene.env.sunColor);
+            scene.env.sky.sunColor = scene.env.sunColor;
+        }
+        if (auto* v = j.get("sunDirection")) {
+            scene.env.sunDir = aether::normalize(ECSWorld::parseVec3(v, scene.env.sunDir));
+        } else if (scene.env.sky.skyMode == "procedural") {
+            scene.env.sunDir = scene.env.sky.computeSunDirection();
+        }
         scene.env.sunColor = ECSWorld::parseVec3(j.get("sunColor"), scene.env.sunColor);
         if (auto* v = j.get("fogDensity")) scene.env.fogDensity = float(v->asNum(scene.env.fogDensity));
         if (auto* v = j.get("exposure")) scene.env.exposure = float(v->asNum(scene.env.exposure));
@@ -177,8 +227,10 @@ public:
         activeScenePath = fullPath;
 
         // Optional base geometry scene (e.g. demo hall + pool)
+        activeBaseScenePath.clear();
         if (auto* base = root.get("baseScene")) {
             std::string bp = base->asStr("");
+            activeBaseScenePath = bp;
             if (!bp.empty()) {
                 std::string p1 = resolveProjectPath(bp);
                 std::string p2 = resolveEnginePath(bp);
@@ -189,7 +241,8 @@ public:
                 }
             }
         }
-        if (auto* envRef = root.get("env")) {
+        activeEnvPath.clear();
+        if (auto* envRef = root.get("env") ? root.get("env") : root.get("environment")) {
             activeEnvPath = envRef->asStr("");
             if (!activeEnvPath.empty()) {
                 std::string eErr;
@@ -241,6 +294,14 @@ public:
                             e.material.emissiveStrength = vmat.emissiveStrength;
                             e.material.doubleSided = vmat.doubleSided;
                             e.material.alphaTest = vmat.alphaTest;
+                            e.material.alphaCutoff = vmat.alphaTest ? vmat.alphaCutoff : 0.0f;
+                            e.material.transmission = vmat.transmission;
+                            e.material.worldUV = vmat.worldUV;
+                            e.material.uvScaleX = vmat.uvScaleX;
+                            e.material.uvScaleY = vmat.uvScaleY;
+                            e.material.albedoTex = vmat.albedoTex;
+                            e.material.normalTex = vmat.normalTex;
+                            e.material.roughnessTex = vmat.roughnessTex;
                         }
                     }
                 }
@@ -251,16 +312,24 @@ public:
         return true;
     }
 
-    // Push ECS entities into aether::Scene for real-time Vulkan Path Tracing
-    void syncEcsToRenderScene(const ECSWorld& ecs, aether::Scene& scene) const {
-        for (const auto& e : ecs.entities) {
+    // Push ECS entities into aether::Scene for real-time Vulkan Path Tracing (v0.6.0: BUG-003..008 fixed)
+    void syncEcsToRenderScene(ECSWorld& ecs, aether::Scene& scene) const {
+        ecs.updateHierarchyTransforms();
+
+        std::unordered_map<std::string, bool> activeMeshUids;
+        std::unordered_map<std::string, bool> activeLightUids;
+        constexpr float D2R = 3.14159265358979323846f / 180.0f;
+
+        for (auto& e : ecs.entities) {
             if (!e.active) continue;
             if (e.camera.enabled && e.camera.isPrimary) {
-                scene.camera.position = e.transform.position;
+                scene.camera.position = e.transform.worldPosition;
                 scene.camera.fovDeg = e.camera.fovDeg;
             }
             if (e.meshRenderer.enabled) {
-                // Ensure material exists in scene
+                activeMeshUids[e.uid] = true;
+                ecsOwnedObjects[e.uid] = true;
+
                 int matIdx = 0;
                 if (e.material.enabled) {
                     std::string mName = e.material.materialName.empty() ? ("ecs_mat_" + e.uid) : e.material.materialName;
@@ -268,20 +337,35 @@ public:
                     for (size_t i = 0; i < scene.materials.size(); ++i) {
                         if (scene.materials[i].name == mName) { matIdx = int(i); found = true; break; }
                     }
+                    auto applyMat = [&](aether::MaterialDef& md) {
+                        md.albedo            = e.material.albedo;
+                        md.roughness         = e.material.roughness;
+                        md.metallic          = e.material.metallic;
+                        md.ior               = e.material.ior;
+                        md.transmission      = e.material.transmission;
+                        md.emissive          = e.material.emissive;
+                        md.emissiveIntensity = e.material.emissiveStrength;
+                        md.alphaCutoff       = e.material.alphaTest ? (e.material.alphaCutoff > 0.0f ? e.material.alphaCutoff : 0.5f) : e.material.alphaCutoff;
+                        md.worldUV           = e.material.worldUV;
+                        md.uvScaleX          = e.material.uvScaleX;
+                        md.uvScaleY          = e.material.uvScaleY;
+                        if (!e.material.albedoTex.empty())    md.albedoTex = e.material.albedoTex;
+                        if (!e.material.normalTex.empty())    md.normalTex = e.material.normalTex;
+                        if (!e.material.roughnessTex.empty()) md.roughTex  = e.material.roughnessTex;
+                    };
                     if (!found) {
                         aether::MaterialDef md{};
                         md.name = mName;
-                        md.albedo = e.material.albedo;
-                        md.roughness = e.material.roughness;
-                        md.metallic = e.material.metallic;
-                        md.emissive = e.material.emissive;
-                        md.emissiveIntensity = e.material.emissiveStrength;
-                        md.alphaCutoff = e.material.alphaTest ? 0.5f : 0.0f;
+                        applyMat(md);
                         matIdx = int(scene.materials.size());
                         scene.materials.push_back(md);
+                    } else {
+                        // BUG-003: Always sync updated ECS material fields to existing GPU material
+                        applyMat(scene.materials[matIdx]);
                     }
                 }
-                // Update existing scene object by name or append new one
+
+                Vec3 worldEulerRad = e.transform.worldRotation.toEulerDeg() * D2R;
                 aether::ObjectDef* existing = nullptr;
                 for (auto& obj : scene.objects) {
                     if (obj.name == e.uid) { existing = &obj; break; }
@@ -289,52 +373,105 @@ public:
                 if (!existing) {
                     aether::ObjectDef obj{};
                     obj.name = e.uid;
-                    obj.type = (e.meshRenderer.primitive == "sphere") ? "sphere" : (e.meshRenderer.primitive == "mesh" ? "mesh" : "box");
-                    obj.position = e.transform.position;
-                    obj.size = e.transform.scale;
-                                        obj.material = scene.materials[matIdx].name;
+                    obj.type = (e.meshRenderer.primitive == "sphere") ? "sphere"
+                             : (e.meshRenderer.primitive == "cylinder" ? "cylinder"
+                             : (e.meshRenderer.primitive == "mesh" ? "mesh" : "box"));
+                    obj.position = e.transform.worldPosition;
+                    obj.prevPosition = e.transform.worldPosition;
+                    obj.hasPrevPos = true;
+                    obj.rotation = worldEulerRad;
+                    obj.size = e.transform.worldScale;
+                    obj.material = scene.materials.empty() ? "default" : scene.materials[matIdx].name;
                     obj.meshPath = resolveProjectPath(e.meshRenderer.meshPath);
                     scene.objects.push_back(obj);
+                    scene.geometryDirty = true;
+                    scene.tlasDirty = true;
                 } else {
-                    existing->position = e.transform.position;
-                    existing->size = e.transform.scale;
-                                        existing->material = scene.materials[matIdx].name;
+                    // BUG-006: Preserve previous frame position for Object Motion Vectors
+                    existing->prevPosition = existing->position;
+                    existing->hasPrevPos   = true;
+                    existing->position     = e.transform.worldPosition;
+                    existing->rotation     = worldEulerRad; // BUG-005
+                    existing->size         = e.transform.worldScale;
+                    if (!scene.materials.empty()) existing->material = scene.materials[matIdx].name;
                 }
+                e.transform.prevPosition = e.transform.worldPosition;
+                e.transform.hasPrevPos = true;
             }
             if (e.light.enabled) {
+                activeLightUids[e.uid] = true;
+                ecsOwnedLights[e.uid] = true;
                 bool found = false;
                 for (auto& lt : scene.lights) {
                     if (lt.name == e.uid) {
-                        lt.position = e.transform.position;
-                        lt.color = e.light.color;
+                        lt.position  = e.transform.worldPosition;
+                        lt.color     = e.light.color;
                         lt.intensity = e.light.intensity;
-                        lt.radius = e.light.radius;
+                        lt.radius    = e.light.radius;
                         found = true;
                         break;
                     }
                 }
                 if (!found) {
                     aether::LightDef ld{};
-                    ld.name = e.uid;
-                    ld.position = e.transform.position;
-                    ld.color = e.light.color;
+                    ld.name      = e.uid;
+                    ld.position  = e.transform.worldPosition;
+                    ld.color     = e.light.color;
                     ld.intensity = e.light.intensity;
-                    ld.radius = e.light.radius;
+                    ld.radius    = e.light.radius;
                     scene.lights.push_back(ld);
+                    scene.lightingDirty = true;
                 }
             }
         }
-        scene.dirty = true;
+
+        // BUG-004: Remove deactivated or deleted ECS entities from render scene
+        size_t beforeObjs = scene.objects.size();
+        scene.objects.erase(
+            std::remove_if(scene.objects.begin(), scene.objects.end(), [&](const aether::ObjectDef& o) {
+                return ecsOwnedObjects.count(o.name) && !activeMeshUids.count(o.name);
+            }),
+            scene.objects.end()
+        );
+        if (scene.objects.size() != beforeObjs) {
+            scene.geometryDirty = true;
+            scene.tlasDirty = true;
+        }
+        size_t beforeLights = scene.lights.size();
+        scene.lights.erase(
+            std::remove_if(scene.lights.begin(), scene.lights.end(), [&](const aether::LightDef& l) {
+                return ecsOwnedLights.count(l.name) && !activeLightUids.count(l.name);
+            }),
+            scene.lights.end()
+        );
+        if (scene.lights.size() != beforeLights) scene.lightingDirty = true;
+
+        // BUG-008: Granular dirty propagation instead of unconditional full reload
+        if (ecs.dirtyFlags.transformDirty)   { scene.transformDirty = true; scene.tlasDirty = true; }
+        if (ecs.dirtyFlags.materialDirty)    { scene.materialDirty = true; }
+        if (ecs.dirtyFlags.geometryDirty)    { scene.geometryDirty = true; scene.tlasDirty = true; }
+        if (ecs.dirtyFlags.lightingDirty)    { scene.lightingDirty = true; }
+        if (ecs.dirtyFlags.environmentDirty) { scene.environmentDirty = true; }
+        if (ecs.dirty || ecs.dirtyFlags.any() || scene.geometryDirty || scene.materialDirty || scene.transformDirty || scene.lightingDirty) {
+            scene.dirty = true;
+        }
+        ecs.dirty = false;
+        ecs.dirtyFlags.clearAll();
     }
 
-    bool saveVScene(const std::string& outPath, const ECSWorld& ecs, std::string& err) const {
-        std::string target = outPath.empty() ? activeScenePath : resolveProjectPath(outPath);
-        if (target.empty()) { err = "No target .vscene path"; return false; }
-        std::ofstream f(target);
-        if (!f) { err = "Cannot write .vscene: " + target; return false; }
+    // Const overload for compatibility
+    void syncEcsToRenderScene(const ECSWorld& ecs, aether::Scene& scene) const {
+        ECSWorld copy = ecs;
+        syncEcsToRenderScene(copy, scene);
+    }
+
+    std::string serializeVSceneString(const ECSWorld& ecs) const {
+        std::ostringstream f;
         f << "{\n";
         f << "  \"format\": \"vero.vscene\",\n";
-        f << "  \"version\": \"0.5.0\",\n";
+        f << "  \"version\": \"0.6.0\",\n";
+        if (!activeBaseScenePath.empty())
+            f << "  \"baseScene\": \"" << ECSWorld::esc(activeBaseScenePath) << "\",\n";
         if (!activeEnvPath.empty())
             f << "  \"env\": \"" << ECSWorld::esc(activeEnvPath) << "\",\n";
         if (!activeScatterPath.empty())
@@ -347,6 +484,77 @@ public:
         }
         f << "  ]\n";
         f << "}\n";
+        return f.str();
+    }
+
+    bool loadVSceneFromString(const std::string& jsonStr, ECSWorld& ecs, aether::Scene& scene, std::string& err) {
+        aether::JsonValue root;
+        if (!aether::parseJson(jsonStr, root, err)) return false;
+        activeBaseScenePath.clear();
+        if (auto* base = root.get("baseScene")) activeBaseScenePath = base->asStr("");
+        activeEnvPath.clear();
+        if (auto* envRef = root.get("env") ? root.get("env") : root.get("environment")) activeEnvPath = envRef->asStr("");
+        activeScatterPath.clear();
+        if (auto* scRef = root.get("scatter")) activeScatterPath = scRef->asStr("");
+
+        ecs.clear();
+        if (auto* ents = root.get("entities")) {
+            if (ents->isArr()) {
+                for (const auto& ej : ents->aval) {
+                    std::string uid  = ej.get("id") ? ej.get("id")->asStr("") : "";
+                    std::string name = ej.get("name") ? ej.get("name")->asStr("Entity") : "Entity";
+                    Entity& e = ecs.createEntity(name, uid);
+                    ECSWorld::applyJsonToEntity(e, ej);
+                    if (e.material.enabled && !e.material.materialPath.empty()) {
+                        VMatAsset vmat{};
+                        std::string mErr;
+                        if (loadVMat(e.material.materialPath, vmat, mErr)) {
+                            e.material.materialName = vmat.name;
+                            e.material.albedo = vmat.albedo;
+                            e.material.roughness = vmat.roughness;
+                            e.material.metallic = vmat.metallic;
+                            e.material.ior = vmat.ior;
+                            e.material.transmission = vmat.transmission;
+                            e.material.emissive = vmat.emissive;
+                            e.material.emissiveStrength = vmat.emissiveStrength;
+                            e.material.doubleSided = vmat.doubleSided;
+                            e.material.alphaTest = vmat.alphaTest;
+                            e.material.alphaCutoff = vmat.alphaTest ? vmat.alphaCutoff : 0.0f;
+                            e.material.worldUV = vmat.worldUV;
+                            e.material.uvScaleX = vmat.uvScaleX;
+                            e.material.uvScaleY = vmat.uvScaleY;
+                            e.material.albedoTex = vmat.albedoTex;
+                            e.material.normalTex = vmat.normalTex;
+                            e.material.roughnessTex = vmat.roughnessTex;
+                        }
+                    }
+                }
+            }
+        }
+        ecs.dirtyFlags.setAll();
+        syncEcsToRenderScene(ecs, scene);
+        return true;
+    }
+
+    // BUG-002: Atomic .vscene save (.tmp -> rename) preserving baseScene, env, scatter
+    bool saveVScene(const std::string& outPath, const ECSWorld& ecs, std::string& err) const {
+        std::string target = outPath.empty() ? activeScenePath : resolveProjectPath(outPath);
+        if (target.empty()) { err = "No target .vscene path"; return false; }
+        std::string tmpPath = target + ".tmp";
+        {
+            std::ofstream f(tmpPath, std::ios::out | std::ios::trunc);
+            if (!f) { err = "Cannot write temporary .vscene: " + tmpPath; return false; }
+            f << serializeVSceneString(ecs);
+            f.flush();
+            if (!f.good()) { err = "Write error on temporary .vscene: " + tmpPath; return false; }
+        }
+        std::error_code ec;
+        std::filesystem::rename(tmpPath, target, ec);
+        if (ec) {
+            std::filesystem::remove(target, ec);
+            std::filesystem::rename(tmpPath, target, ec);
+            if (ec) { err = "Atomic rename failed: " + ec.message(); return false; }
+        }
         return true;
     }
 };

@@ -1,149 +1,97 @@
+#!/usr/bin/env python3
 """
-VERO Engine v0.5.0 Release Packager
-Builds:
-  1. VeroEngine-0.5.0-win64.zip   (VeroEngine.exe, SPIR-V shaders, system fonts, Streamline DLLs next to exe)
-  2. VeroDemo-0.5.0.zip           (Complete demo project: pool, showcase hall, Jolt cube, XPBD rope, JS & C++ scripts + bin/game.dll)
-  3. VeroLauncher-0.5.0-win64.exe (PyInstaller single-file Windows exe on Windows, or native Win64 launcher stub + bundle on Linux)
+VERO Engine v0.6.0 — Release Packager
+Creates VeroEngine-0.6.0-win64.zip and VeroDemo-0.6.0.zip in /tmp/vero_release/.
 """
-import argparse
+
+import glob
 import os
-import shutil
-import subprocess
-import sys
 import zipfile
-from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
+REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+BUILD_OUT = os.environ.get("VERO_BUILD_OUT", "/tmp/vero_build/out")
+SL_BINS = os.environ.get("VERO_SL_BINS", "/tmp/vero_sl_bins")
+WV2_LIB = os.environ.get("VERO_WV2_LIB", "/tmp/toolchain/webview2/build/native/x64")
+RUNTIME_ASSETS = os.environ.get("VERO_RUNTIME_ASSETS", "/tmp/vero_runtime_assets")
+RELEASE_DIR = os.environ.get("VERO_RELEASE_DIR", "/tmp/vero_release")
 
 
-def zip_items(out_zip: Path, items):
-    out_zip.parent.mkdir(parents=True, exist_ok=True)
+def add_file(zf, src, arcname):
+    if os.path.isfile(src):
+        zf.write(src, arcname)
+        return 1
+    return 0
+
+
+def add_dir(zf, src_dir, arc_prefix):
     count = 0
+    if not os.path.isdir(src_dir):
+        return 0
+    for root, _, files in os.walk(src_dir):
+        for fn in sorted(files):
+            full = os.path.join(root, fn)
+            rel = os.path.relpath(full, src_dir)
+            zf.write(full, os.path.join(arc_prefix, rel).replace("\\", "/"))
+            count += 1
+    return count
+
+
+def build_engine_zip():
+    os.makedirs(RELEASE_DIR, exist_ok=True)
+    out_zip = os.path.join(RELEASE_DIR, f"VeroEngine-{VERSION}-win64.zip")
+    n = 0
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for src, arc in items:
-            src = Path(src)
-            if src.is_file():
-                zf.write(src, arc)
-                count += 1
-            elif src.is_dir():
-                for root, _, files in os.walk(src):
-                    for fn in sorted(files):
-                        fp = Path(root) / fn
-                        rel = fp.relative_to(src)
-                        zf.write(fp, str(Path(arc) / rel))
-                        count += 1
-    mb = out_zip.stat().st_size / (1024 * 1024)
-    print(f"[PACKAGED] {out_zip.name}: {count} files ({mb:.2f} MB)")
+        for exe in ("VeroEngine.exe", "VeroLauncher.exe", "VeroUpdater.exe"):
+            n += add_file(zf, os.path.join(BUILD_OUT, exe), exe)
+        n += add_file(zf, os.path.join(WV2_LIB, "WebView2Loader.dll"), "WebView2Loader.dll")
+
+        # NVIDIA Streamline SDK v2.14.16 + signed DLSS-RR DLLs
+        if os.path.isdir(SL_BINS):
+            for dll in sorted(glob.glob(os.path.join(SL_BINS, "*.dll"))):
+                n += add_file(zf, dll, os.path.basename(dll))
+
+        # Compiled SPIR-V shaders (SW-BVH + HW-RT)
+        n += add_dir(zf, os.path.join(BUILD_OUT, "shaders"), "shaders")
+
+        # VERO Grid PBR textures & materials
+        n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "dev_textures"), "assets/dev_textures")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "dev_materials"), "assets/dev_materials")
+
+        # Runtime fonts & LUTs
+        n += add_dir(zf, os.path.join(RUNTIME_ASSETS, "assets", "fonts"), "assets/fonts")
+        n += add_dir(zf, os.path.join(RUNTIME_ASSETS, "assets", "luts"), "assets/luts")
+
+        # Launcher UI & assets
+        n += add_dir(zf, os.path.join(REPO_ROOT, "launcher", "ui"), "ui")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "launcher", "assets"), "assets")
+
+        # Project templates
+        n += add_dir(zf, os.path.join(REPO_ROOT, "templates"), "templates")
+
+        # Docs & AI guide
+        for doc in ("README.md", "CHANGELOG.md", "AGENTS.md", "LICENSE"):
+            n += add_file(zf, os.path.join(REPO_ROOT, doc), doc)
+        n += add_dir(zf, os.path.join(REPO_ROOT, "docs", "schemas"), "docs/schemas")
+        n += add_file(zf, os.path.join(REPO_ROOT, "docs", "API_LLM.md"), "docs/API_LLM.md")
+
+    sz_mb = os.path.getsize(out_zip) / (1024 * 1024)
+    print(f"[Package] {out_zip}: {n} files ({sz_mb:.2f} MB)")
+    return out_zip
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--build-dir", default="/tmp/vero_build", help="Directory with compiled VeroEngine.exe, game.dll, sl_bins/, assets/")
-    ap.add_argument("--out-dir", default="/tmp/vero_release", help="Output directory for release artifacts")
-    args = ap.parse_args()
-
-    repo = Path(__file__).resolve().parent
-    bdir = Path(args.build_dir)
-    odir = Path(args.out_dir)
-    odir.mkdir(parents=True, exist_ok=True)
-
-    # 1. VeroEngine-0.5.0-win64.zip
-    engine_items = [
-        (bdir / "VeroEngine.exe", "VeroEngine.exe"),
-        (repo / "README.md", "README.md"),
-        (repo / "LICENSE", "LICENSE"),
-        (repo / "CHANGELOG.md", "CHANGELOG.md"),
-        (repo / "engine" / "assets" / "fonts", "assets/fonts"),
-        (repo / "engine" / "assets" / "fonts", "fonts"),
-    ]
-    # Add all compiled .spv shaders (SW-BVH + HW-RT in shaders/rt/)
-    for spv in sorted((repo / "engine" / "shaders").glob("*.spv")):
-        engine_items.append((spv, f"shaders/{spv.name}"))
-    for spv in sorted((repo / "engine" / "shaders" / "rt").glob("*.spv")):
-        engine_items.append((spv, f"shaders/rt/{spv.name}"))
-
-    # CRITICAL: Place all Streamline DLLs directly next to VeroEngine.exe AND in sl_bins/
-    sl_dir = bdir / "sl_bins"
-    if sl_dir.exists():
-        for dll in sorted(sl_dir.glob("*.dll")):
-            engine_items.append((dll, dll.name))
-            engine_items.append((dll, f"sl_bins/{dll.name}"))
-
-    # Include default HDRI / PBR / LUTs if available so standalone launch works out-of-the-box
-    if (bdir / "assets").exists():
-        engine_items.append((bdir / "assets", "assets"))
-
-    zip_items(odir / f"VeroEngine-{VERSION}-win64.zip", engine_items)
-
-    # 2. VeroDemo-0.5.0.zip
-    demo_items = [
-        (repo / "templates" / "default", "."),
-    ]
-    if (bdir / "game.dll").exists():
-        demo_items.append((bdir / "game.dll", "bin/game.dll"))
-    if (bdir / "white_hall_skylights.aether.json").exists():
-        demo_items.append((bdir / "white_hall_skylights.aether.json", "scenes/white_hall_skylights.aether.json"))
-    if (bdir / "scatter.json").exists():
-        demo_items.append((bdir / "scatter.json", "scenes/scatter.json"))
-    if (bdir / "assets").exists():
-        demo_items.append((bdir / "assets", "assets"))
-
-    zip_items(odir / f"VeroDemo-{VERSION}.zip", demo_items)
-
-    # 3. VeroLauncher-0.5.0-win64.exe
-    launcher_exe = odir / f"VeroLauncher-{VERSION}-win64.exe"
-    if sys.platform == "win32":
-        subprocess.check_call([
-            sys.executable, "-m", "PyInstaller",
-            "--onefile", "--windowed",
-            "--name", f"VeroLauncher-{VERSION}-win64",
-            "--add-data", f"{repo / 'launcher' / 'ui'};ui",
-            "--add-data", f"{repo / 'templates' / 'default'};templates/default",
-            "--distpath", str(odir),
-            str(repo / "launcher" / "vero_launcher.py"),
-        ])
-    else:
-        # Cross-compile native Windows x64 bootstrapper EXE via zig c++ that invokes launcher/vero_launcher.py
-        zig = "/tmp/toolchain/zig/zig"
-        stub_cpp = bdir / "vero_launcher_stub.cpp"
-        stub_cpp.write_text(r'''
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <shellapi.h>
-#include <string>
-
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
-    char buf[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    std::string dir(buf);
-    size_t p = dir.find_last_of("\\/");
-    if (p != std::string::npos) dir = dir.substr(0, p);
-    std::string script = dir + "\\launcher\\vero_launcher.py";
-    if (GetFileAttributesA(script.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        script = dir + "\\vero_launcher.py";
-    }
-    if (GetFileAttributesA(script.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxA(nullptr,
-            "VERO Launcher v0.5.0\n\nPlace VeroLauncher next to launcher\\vero_launcher.py (Python 3.10+ with pywebview) or run:\n  pip install pywebview\n  python launcher/vero_launcher.py",
-            "VERO Launcher v0.5.0", MB_ICONINFORMATION);
-        return 0;
-    }
-    std::string args = "\"" + script + "\"";
-    HINSTANCE r = ShellExecuteA(nullptr, "open", "pythonw.exe", args.c_str(), dir.c_str(), SW_SHOWNORMAL);
-    if ((INT_PTR)r <= 32) {
-        ShellExecuteA(nullptr, "open", "python.exe", args.c_str(), dir.c_str(), SW_SHOWNORMAL);
-    }
-    return 0;
-}
-''', encoding="utf-8")
-        subprocess.check_call([
-            zig, "c++", "-target", "x86_64-windows-gnu", "-std=c++20", "-O2",
-            str(stub_cpp), "-luser32", "-lshell32", "-Wl,--subsystem,windows",
-            "-o", str(launcher_exe),
-        ])
-        mb = launcher_exe.stat().st_size / (1024 * 1024)
-        print(f"[PACKAGED] {launcher_exe.name}: native Win64 launcher bootstrapper ({mb:.2f} MB)")
+def build_demo_zip():
+    os.makedirs(RELEASE_DIR, exist_ok=True)
+    out_zip = os.path.join(RELEASE_DIR, f"VeroDemo-{VERSION}.zip")
+    n = 0
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        n += add_dir(zf, os.path.join(REPO_ROOT, "templates", "first_person"), "VeroDemo-FirstPerson")
+        n += add_file(zf, os.path.join(BUILD_OUT, "game.dll"), "VeroDemo-FirstPerson/bin/game.dll")
+    sz_kb = os.path.getsize(out_zip) / 1024
+    print(f"[Package] {out_zip}: {n} files ({sz_kb:.1f} KB)")
+    return out_zip
 
 
 if __name__ == "__main__":
-    main()
+    build_engine_zip()
+    build_demo_zip()

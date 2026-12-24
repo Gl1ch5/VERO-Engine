@@ -1,10 +1,18 @@
-# VERO Engine v0.5.0
+# VERO Engine v0.6.0
 
 **Pure Hardware Path Tracing Engine in C++20 & Vulkan 1.2+ — zero rasterization hacks, zero baked lightmaps, real-time DLSS Ray Reconstruction.**
 
 > [Русская версия ниже / Russian documentation below](#vero-engine-v050--русская-версия)
 
 ---
+
+
+### What's New in v0.6.0
+- **Physical Procedural Skybox (`Nishita` / `Rayleigh + Mie`)** with real-time sun elevation/azimuth, turbidity, ground albedo, and HDRI fallback.
+- **VERO Grid Prototype PBR Pack & Triplanar `worldUV`** — 6 tileable `1024×1024` PBR material sets (`engine://dev_materials/vero_grid_*.vmat`) with distortion-free `1.0M` world-space projection.
+- **Project Templates & VERO Hub Launcher** — built-in `First-Person Arena`, `Basic Sky`, and `Empty` templates, direct online template download in `VeroLauncher.exe`, project cloning, and `--play` / `--smoke-test` launch modes.
+- **Core Game & Editor Systems** — `miniaudio` 3D spatial audio, `Play/Pause/Stop` snapshot workflow, `Undo/Redo`, `ImGuizmo` (`W/E/R`), `Input Actions` + Windows `XInput`, Jolt sensor triggers, `DebugDraw`, ImGui `Console`, Physical Camera (EV100), and independent Post-Processing toggles.
+- **Modular Architecture & AI-First API** — `IVeroModule` plugin system (`engine/modules/vehicle_arcade/`), `AGENTS.md`, `docs/API_LLM.md`, JSON Schemas, and all 11 technical audit fixes (`BUG-001`..`BUG-011`).
 
 ## Philosophy
 
@@ -91,7 +99,7 @@ VERO-Engine/
 
 ---
 
-# VERO Engine v0.5.0 — Русская версия
+# VERO Engine v0.6.0 — Русская версия
 
 **Игровой движок на честном аппаратном Path Tracing (C++20 + Vulkan 1.2+) — без растеризационных костылей, без запечённых лайтмапов, с нативным NVIDIA DLSS Ray Reconstruction.**
 
@@ -112,4 +120,4 @@ VERO Engine создаётся вокруг идеи **честного физи
 
 ## Лицензия
 
-Код движка распространяется под лицензией **MIT**. Библиотеки NVIDIA Streamline / DLSS SDK распространяются по лицензии NVIDIA и не хранятся в Git-истории (включены в релизный архив `VeroEngine-0.5.0-win64.zip`).
+Код движка распространяется под лицензией **MIT**. Библиотеки NVIDIA Streamline / DLSS SDK распространяются по лицензии NVIDIA и не хранятся в Git-истории (включены в релизный архив `VeroEngine-0.6.0-win64.zip`).

@@ -126,7 +126,7 @@ vec3 traceIndirectPath(vec3 ro, vec3 rd, int maxBounces, inout uint seed, out fl
 
         // Last bounce -> terminate cleanly with 3D World Radiance Cache infinite-bounce tail (matches primary GI brightness!)
         if (b == maxBounces - 1) {
-            vec3 tail = sampleRadianceCascade(hp + hn * 0.25, hn) * ubo.skyTop_giStrength.w;
+            vec3 tail = sampleSkyHemisphere(hn) * ubo.skyTop_giStrength.w;
             rad += throughput * alb * (1.0 - met) * tail;
             break;
         }

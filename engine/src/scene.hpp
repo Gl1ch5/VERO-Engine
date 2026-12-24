@@ -31,6 +31,10 @@ struct MaterialDef {
     int albedoTexIdx = -1;          // Resolved Bindless slot
     int normalTexIdx = -1;
     int roughTexIdx  = -1;
+    float ior        = 1.45f;
+    bool worldUV     = false;
+    float uvScaleX   = 1.0f;
+    float uvScaleY   = 1.0f;
 };
 
 struct ObjectDef {
@@ -38,6 +42,8 @@ struct ObjectDef {
     std::string type = "box"; // box, sphere, cylinder, mesh
     std::string meshPath;     // .glb / .gltf path when type == "mesh" 
     Vec3 position{0, 0, 0};
+    Vec3 prevPosition{0, 0, 0};
+    bool hasPrevPos = false;
     Vec3 size{1, 1, 1};
     float param = 0.0f;
     Vec3 rotation{0, 0, 0};
@@ -100,7 +106,10 @@ struct EnvironmentDef {
     float exposure = 0.96f;
     float bloomStrength = 0.07f;
     float temporalAlpha = 0.22f;
-    int debugMode = 0; // 0=Final, 1=RC-GI, 2=Refl, 3=GTAO, 4=Normals, 5=Albedo, 6=Direct
+    int debugMode = 0; // 0=Final, 1=GI, 2=Refl, 3=AO, 4=Normals, 5=Albedo, 6=Direct
+    ProceduralSkySettings sky;
+    PhysicalCameraSettings physCam;
+    PostProcessToggles postToggles;
 };
 
 inline Vec3 jsonToVec3(const Json& j, Vec3 def) {
@@ -116,7 +125,7 @@ inline Json vec3ToJson(const Vec3& v) {
 
 class Scene {
 public:
-    std::string title = "Aether White Hall v3.0";
+    std::string title = "VERO Engine v0.6.0 Scene";
     CameraDef camera;
     EnvironmentDef env;
     std::vector<MaterialDef> materials;
@@ -126,6 +135,13 @@ public:
     std::vector<DecalDef> decals;
     std::string baseDir = "scenes";
     bool dirty = true;
+    bool transformDirty = true;
+    bool materialDirty = true;
+    bool geometryDirty = true;
+    bool lightingDirty = true;
+    bool tlasDirty = true;
+    bool environmentDirty = true;
+    bool historyDirty = false;
     bool hdriDirty = true;
     bool resetHistory = true;
     mutable std::mutex mtx;
@@ -594,12 +610,15 @@ public:
                                  materials[i].transmission, float(detailToInt(materials[i].detail)));
             gm.texIndices = Vec4(float(materials[i].albedoTexIdx), float(materials[i].normalTexIdx),
                                  float(materials[i].roughTexIdx), materials[i].alphaCutoff);
+            gm.uvParams   = Vec4(materials[i].worldUV ? 1.0f : 0.0f,
+                                 materials[i].uvScaleX, materials[i].uvScaleY, materials[i].ior);
             gpuMats.push_back(gm);
         }
         if (gpuMats.empty()) {
             GpuMaterial def{};
             def.albedo_metallic = Vec4(0.76f, 0.76f, 0.75f, 0.0f);
             def.pbr_params = Vec4(0.75f, 0.0f, 0.0f, 0.0f);
+            def.uvParams   = Vec4(0.0f, 1.0f, 1.0f, 1.45f);
             gpuMats.push_back(def);
         }
 
@@ -613,6 +632,7 @@ public:
             go.size_param = Vec4(o.size, o.param);
             go.rot_matId = Vec4(o.rotation, float(mid));
             go.anim_flags = Vec4(float(animToInt(o.anim)), o.animSpeed, o.animAmp, o.solid ? 1.0f : 0.0f);
+            go.prevPos_pad = Vec4(o.hasPrevPos ? o.prevPosition : o.position, o.hasPrevPos ? 1.0f : 0.0f);
             gpuObjs.push_back(go);
         }
 

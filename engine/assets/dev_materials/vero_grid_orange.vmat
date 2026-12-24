@@ -1,0 +1,28 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.0",
+  "name": "vero_grid_orange",
+  "role": "Ramps / Stairs / Triggers / Hazards",
+  "albedo": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 0.27,
+  "metallic": 0.05,
+  "ior": 1.45,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "albedoTexture": "engine://dev_textures/vero_grid_orange/albedo.png",
+  "normalTexture": "engine://dev_textures/vero_grid_orange/normal.png",
+  "roughnessTexture": "engine://dev_textures/vero_grid_orange/roughness.png"
+}

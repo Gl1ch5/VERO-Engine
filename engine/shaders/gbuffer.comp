@@ -44,7 +44,7 @@ vec3 shadeReflectionEx(vec3 ro, vec3 rd, out float outHitDist) {
     if (ndl > 0.001 && !traceShadow(hp + hn * 0.015, sunDir, 60.0)) {
         col += alb * INV_PI * sunRad * ndl;
     }
-    col += alb * sampleRadianceCascade(hp + hn * 0.25, hn) * ubo.skyTop_giStrength.w;
+    col += alb * sampleSkyHemisphere(hn) * ubo.skyTop_giStrength.w;
     return col;
 }
 
@@ -55,9 +55,9 @@ vec3 shadeGlassReflection(vec3 ro, vec3 rd) {
 
 // Compute strictly unjittered screen-space motion vectors (prevUV - currUV) from unjittered currViewProj & prevViewProj.
 // In static scenes (currViewProj == prevViewProj), this is bit-exact (0, 0) regardless of subpixel ray jitter!
-vec2 computeUnjitteredMotionVec(vec3 worldPos) {
+vec2 computeUnjitteredMotionVec(vec3 worldPos, vec3 prevWorldPos) {
     vec4 currClip = ubo.currViewProj * vec4(worldPos, 1.0);
-    vec4 prevClip = ubo.prevViewProj * vec4(worldPos, 1.0);
+    vec4 prevClip = ubo.prevViewProj * vec4(prevWorldPos, 1.0);
     if (currClip.w <= 0.001 || prevClip.w <= 0.001) return vec2(0.0);
     vec2 currNdc = currClip.xy / currClip.w;
     vec2 prevNdc = prevClip.xy / prevClip.w;
@@ -158,7 +158,7 @@ void main() {
             float caustStr = max(ubo.waterParams.w, 0.0);
             vec3 direct = ubo.sunColor_fogDensity.rgb * ubo.sunDir_intensity.w * ndl * sunVis * (1.0 + caust * caustStr);
             // Overhead skylight ambient bounce from the single oculus (light, clean, no muddy tint)
-            vec3 skyBounce = sampleRadianceCascade(up + un * 0.25, un) * ubo.skyTop_giStrength.w;
+            vec3 skyBounce = sampleSkyHemisphere(un) * ubo.skyTop_giStrength.w;
             // Subtle skylight opening fill for submerged floor directly beneath the oculus
             float oculusVis = traceShadow(up + un * 0.025, vec3(0.0, 1.0, 0.0), 20.0) ? 0.0 : 1.0;
             skyBounce += vec3(0.45, 0.55, 0.65) * (0.28 + 0.55 * oculusVis * (1.0 + caust * 0.65));
@@ -173,7 +173,7 @@ void main() {
         vec3 waterFinal = mix(refracted, waterRefl, F);
 
         // Strictly unjittered Motion Vectors & non-linear depth for DLSS RR
-        vec2 mvec = computeUnjitteredMotionVec(wp);
+        vec2 mvec = computeUnjitteredMotionVec(wp, wp);
         float zNear = 0.1, zFar = MAX_DIST;
         float zView = max(dot(wp - ubo.camPos_fov.xyz, ubo.camForward_frame.xyz), zNear);
         float ndcDepth = clamp((zFar * (zView - zNear)) / (zView * (zFar - zNear)), 0.0, 1.0);
@@ -257,7 +257,12 @@ void main() {
     if (rough < 0.05) reactive = 1.0;
 
     // Strictly unjittered Motion Vectors (prevUV - currUV) from currViewProj/prevViewProj -> (0,0) in static scenes
-    vec2 mvec = computeUnjitteredMotionVec(p);
+    vec3 prevP = p;
+    if (hit.objId >= 0 && hit.objId < int(ubo.renderParams.z)) {
+        GpuObject mvObj = objects[hit.objId];
+        if (mvObj.prevPos_pad.w > 0.5) prevP = p + (mvObj.prevPos_pad.xyz - mvObj.pos_type.xyz);
+    }
+    vec2 mvec = computeUnjitteredMotionVec(p, prevP);
 
     float linearDist = length(p - ubo.camPos_fov.xyz);
     // Perspective non-linear depth [0..1] for DLSS

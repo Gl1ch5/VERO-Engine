@@ -1,0 +1,50 @@
+{
+  "format": "vero.project",
+  "name": "First-Person Arena",
+  "description": "Unreal-style VERO Grid arena with Jolt physics cubes, XPBD rope, trigger zone and QuickJS FPS controller",
+  "icon": "icon.png",
+  "engine_version": "0.6.0",
+  "main_scene": "scenes/main.vscene",
+  "render": {
+    "spp": 1,
+    "bounces": 2,
+    "reconstruct": "DLSS_RR",
+    "dlss_mode": "Quality",
+    "fog": false
+  },
+  "input": {
+    "MoveForward": [
+      "KeyW",
+      "ArrowUp"
+    ],
+    "MoveBackward": [
+      "KeyS",
+      "ArrowDown"
+    ],
+    "MoveLeft": [
+      "KeyA",
+      "ArrowLeft"
+    ],
+    "MoveRight": [
+      "KeyD",
+      "ArrowRight"
+    ],
+    "Jump": [
+      "Space",
+      "GamepadA"
+    ],
+    "Sprint": [
+      "ShiftLeft",
+      "GamepadLB"
+    ],
+    "Crouch": [
+      "ControlLeft",
+      "KeyC",
+      "GamepadB"
+    ],
+    "Interact": [
+      "KeyE",
+      "GamepadX"
+    ]
+  }
+}

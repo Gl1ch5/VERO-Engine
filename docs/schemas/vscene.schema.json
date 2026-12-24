@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VERO Scene (.vscene)",
+  "type": "object",
+  "required": [
+    "entities"
+  ],
+  "properties": {
+    "format": {
+      "const": "vero.vscene"
+    },
+    "version": {
+      "type": "string"
+    },
+    "baseScene": {
+      "type": "string"
+    },
+    "env": {
+      "type": "string"
+    },
+    "scatter": {
+      "type": "string"
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

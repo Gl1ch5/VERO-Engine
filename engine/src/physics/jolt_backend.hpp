@@ -68,6 +68,8 @@ public:
     }
 };
 
+struct TriggerEvent { uint32_t triggerEntityId = 0; uint32_t otherEntityId = 0; bool entered = true; };
+
 class JoltPhysicsBackend final : public IPhysicsBackend {
 public:
     std::unique_ptr<JPH::TempAllocatorImpl> tempAlloc;
@@ -81,6 +83,14 @@ public:
     std::unordered_map<uint32_t, uint32_t> bodyRawToEntity;
     std::unordered_map<uint32_t, JPH::Ref<JPH::VehicleConstraint>> entityVehicles;
     bool ready = false;
+    std::unordered_map<uint64_t, bool> activeOverlaps;
+    std::vector<TriggerEvent> pendingTriggerEvents;
+
+    std::vector<TriggerEvent> pollTriggerEvents() {
+        auto out = pendingTriggerEvents;
+        pendingTriggerEvents.clear();
+        return out;
+    }
 
     static JPH::Vec3 toJph(const Vec3& v) { return JPH::Vec3(v.x, v.y, v.z); }
     static JPH::RVec3 toJphR(const Vec3& v) { return JPH::RVec3(v.x, v.y, v.z); }
@@ -156,6 +166,26 @@ public:
 
     void syncEntities(ECSWorld& ecs) override {
         if (!ready) return;
+        auto& biClean = physicsSystem.GetBodyInterface();
+        // BUG-004: Remove bodies for entities that were deleted or deactivated
+        std::unordered_map<uint32_t, bool> activePhysIds;
+        for (const auto& e : ecs.entities) {
+            if (e.active && e.rigidBody.enabled && e.rigidBody.useJolt) activePhysIds[e.id] = true;
+        }
+        for (auto it = entityToBody.begin(); it != entityToBody.end(); ) {
+            if (!activePhysIds.count(it->first)) {
+                if (biClean.IsAdded(it->second)) biClean.RemoveBody(it->second);
+                biClean.DestroyBody(it->second);
+                it = entityToBody.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (auto& e : ecs.entities) {
+            if ((!e.active || !e.rigidBody.enabled) && e.rigidBody.joltBodyId != 0xFFFFFFFFu) {
+                e.rigidBody.joltBodyId = 0xFFFFFFFFu;
+            }
+        }
         auto& bi = physicsSystem.GetBodyInterface();
         for (auto& e : ecs.entities) {
             if (!e.active || !e.rigidBody.enabled || !e.rigidBody.useJolt) continue;

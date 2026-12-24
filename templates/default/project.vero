@@ -1,8 +1,9 @@
 {
-  "name": "VERO Default Project",
-  "description": "Hardware Path Tracing starter project with Jolt Physics, XPBD Rope, and JS/C++ Hot-Reload.",
+  "format": "vero.project",
+  "name": "Empty VERO Project",
+  "description": "Minimal empty project with procedural Nishita skybox",
   "icon": "icon.png",
-  "engine_version": "0.5.0",
+  "engine_version": "0.6.0",
   "main_scene": "scenes/main.vscene",
   "render": {
     "spp": 1,
@@ -10,5 +11,40 @@
     "reconstruct": "DLSS_RR",
     "dlss_mode": "Quality",
     "fog": false
+  },
+  "input": {
+    "MoveForward": [
+      "KeyW",
+      "ArrowUp"
+    ],
+    "MoveBackward": [
+      "KeyS",
+      "ArrowDown"
+    ],
+    "MoveLeft": [
+      "KeyA",
+      "ArrowLeft"
+    ],
+    "MoveRight": [
+      "KeyD",
+      "ArrowRight"
+    ],
+    "Jump": [
+      "Space",
+      "GamepadA"
+    ],
+    "Sprint": [
+      "ShiftLeft",
+      "GamepadLB"
+    ],
+    "Crouch": [
+      "ControlLeft",
+      "KeyC",
+      "GamepadB"
+    ],
+    "Interact": [
+      "KeyE",
+      "GamepadX"
+    ]
   }
 }

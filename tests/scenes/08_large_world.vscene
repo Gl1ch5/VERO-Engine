@@ -1,0 +1,256 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "entities": [
+    {
+      "id": "lw_ground",
+      "name": "LargeGround",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            120,
+            0.5,
+            120
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_0",
+      "name": "Landmark_0",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -72.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_1",
+      "name": "Landmark_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -54.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_2",
+      "name": "Landmark_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -36.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_3",
+      "name": "Landmark_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -18.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_4",
+      "name": "Landmark_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_5",
+      "name": "Landmark_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            18.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_6",
+      "name": "Landmark_6",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            36.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_7",
+      "name": "Landmark_7",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            54.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "lw_col_8",
+      "name": "Landmark_8",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            72.0,
+            4.0,
+            -35.0
+          ],
+          "scale": [
+            1.5,
+            4.0,
+            1.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    }
+  ]
+}

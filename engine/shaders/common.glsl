@@ -9,16 +9,14 @@ const float PI = 3.14159265359;
 const float INV_PI = 0.31830988618;
 const float MAX_DIST = 200.0;
 
-// 3D Radiance Cascade Probe Grid covering the White Hall
-const ivec3 RC_DIMS = ivec3(24, 10, 24);
-const vec3  RC_MIN  = vec3(-27.2, 0.35, -14.2);
-const vec3  RC_MAX  = vec3( 11.2, 8.25,  14.2);
+// Legacy Radiance Cascade Probe Grid removed in VERO v0.6.0 (BUG-009)
 
 struct GpuObject {
     vec4 pos_type;    // xyz = center, w = type (0=box, 1=sphere, 2=cylinder)
     vec4 size_param;  // xyz = halfExtents / radius, w = extra
     vec4 rot_matId;   // xyz = euler rad, w = matId
     vec4 anim_flags;  // x = animType, y = animSpeed, z = animAmp, w = solid
+    vec4 prevPos_pad; // xyz = previous frame center (Object Motion Vectors), w = hasPrev
 };
 
 struct GpuMaterial {
@@ -26,6 +24,7 @@ struct GpuMaterial {
     vec4 emissive_strength;  // rgb, emissiveIntensity
     vec4 pbr_params;         // x = roughness, y = clearcoat, z = transmission(glass), w = detailId
     vec4 texIndices;         // x = albedoTexIdx, y = normalTexIdx, z = roughTexIdx, w = alphaCutoff
+    vec4 uvParams;           // x = worldUV (0/1), y = uvScale.x, z = uvScale.y, w = ior
 };
 
 struct GpuLight {
@@ -35,9 +34,6 @@ struct GpuLight {
     vec4 extra;
 };
 
-struct GpuProbe {
-    vec4 dir[6]; // +X, -X, +Y, -Y, +Z, -Z irradiance
-};
 
 layout(std140, binding = 0) uniform SceneUBO {
     vec4 camPos_fov;          // xyz = pos, w = tanHalfFov
@@ -59,6 +55,8 @@ layout(std140, binding = 0) uniform SceneUBO {
     vec4 extraParams;         // x = dt, y = targetLum, z = lutSize, w = unused
     vec4 fogParams;           // x = density, y = anisotropy, z = steps, w = intensity
     vec4 decalGrassParams;    // x = decalCount, y = decalOpacity, z = windStrength, w = grassEnabled
+    vec4 skyGround_turbidity; // xyz = groundAlbedo, w = turbidity
+    vec4 skyExtra;            // x = skyMode (0=procedural, 1=hdri), y = postMask, z = vignetteStr, w = filmGrainStr
 } ubo;
 
 layout(std430, binding = 1) readonly buffer ObjectBuffer   { GpuObject   objects[];   };
@@ -70,8 +68,6 @@ layout(binding = 25) uniform sampler2DArray uPbrAlbedo;
 layout(binding = 26) uniform sampler2DArray uPbrNormal;
 layout(binding = 27) uniform sampler2DArray uPbrRough;
 
-layout(std430, binding = 19) readonly  buffer ProbeGridInBuf  { GpuProbe probesIn[];  };
-layout(std430, binding = 20) writeonly buffer ProbeGridOutBuf { GpuProbe probesOut[]; };
 
 struct ScreenProbe {
     vec4 pos_valid;
@@ -180,8 +176,68 @@ vec3 fibonacciSphere(int idx, int count, float rotOffset) {
     return normalize(vec3(cos(theta) * r, y, sin(theta) * r));
 }
 
-// ---------------- Poly Haven Equirectangular HDRI Sampling ----------------
+// ---------------- Physical Procedural Skybox (Nishita / Rayleigh + Mie) + HDRI ----------------
+vec3 evalProceduralSky(vec3 dir) {
+    vec3 d = normalize(dir);
+    vec3 sunDir = normalize(ubo.sunDir_intensity.xyz);
+    float sunInt = max(ubo.sunDir_intensity.w, 0.25);
+    vec3 sunCol = ubo.sunColor_fogDensity.rgb;
+    float turbidity = clamp(ubo.skyGround_turbidity.w, 1.0, 10.0);
+    vec3 groundAlb = ubo.skyGround_turbidity.xyz;
+
+    if (d.y < 0.0) {
+        // Physically grounded lower hemisphere with horizon scatter blend
+        float horizonBlend = exp(d.y * 10.0);
+        vec3 horizonCol = mix(vec3(0.55, 0.70, 0.88), vec3(0.86, 0.72, 0.56), clamp(1.0 - max(sunDir.y, 0.0) * 2.2, 0.0, 1.0));
+        float sunHeight = max(sunDir.y, 0.05);
+        return mix(groundAlb * (0.28 + 0.72 * sunHeight), horizonCol * 0.55, horizonBlend) * (0.6 + 0.12 * sunInt);
+    }
+
+    float mu = max(d.y, 0.004);
+    float cosTheta = clamp(dot(d, sunDir), -1.0, 1.0);
+
+    // Optical air mass approximation (Kasten & Young)
+    float airMass = 1.0 / (mu + 0.15 * pow(max(d.y * 90.0 + 3.885, 0.1), -1.253));
+    float sunAirMass = 1.0 / (max(sunDir.y, 0.02) + 0.15 * pow(max(sunDir.y * 90.0 + 3.885, 0.1), -1.253));
+
+    // Rayleigh & Mie optical depth
+    vec3 betaR = vec3(5.8e-3, 13.5e-3, 33.1e-3) * 14.0;
+    vec3 betaM = vec3(2.1e-2) * (0.35 * turbidity);
+
+    vec3 tauView = (betaR + betaM) * airMass * 0.45;
+    vec3 tauSun  = (betaR + betaM) * sunAirMass * 0.45;
+    vec3 transmittance = exp(-(tauView + tauSun));
+
+    // Rayleigh phase function
+    float phaseR = 0.75 * (1.0 + cosTheta * cosTheta);
+    // Henyey-Greenstein Mie phase function
+    float g = 0.76;
+    float g2 = g * g;
+    float phaseM = (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cosTheta, 0.01), 1.5));
+
+    vec3 scatterR = betaR * phaseR * (1.0 - exp(-tauView)) / max(betaR + betaM, vec3(1e-4));
+    vec3 scatterM = betaM * phaseM * (1.0 - exp(-tauView)) / max(betaR + betaM, vec3(1e-4));
+
+    vec3 sky = (scatterR + scatterM) * sunCol * (sunInt * 1.15) * (0.45 + 0.55 * transmittance);
+
+    // Zenith sky tint + warm sunset horizon glow
+    float horizonFactor = pow(1.0 - clamp(d.y, 0.0, 1.0), 4.0);
+    vec3 zenithCol = vec3(0.11, 0.28, 0.62) * max(sunDir.y + 0.15, 0.08);
+    sky += zenithCol * (1.0 - horizonFactor) * 0.65;
+    sky += vec3(0.75, 0.84, 0.96) * horizonFactor * 0.25 * max(sunDir.y + 0.2, 0.1);
+
+    // Crisp physical solar disk + aureole
+    float sunDisk = smoothstep(0.99945, 0.99988, cosTheta);
+    float sunHalo = pow(max(cosTheta, 0.0), 64.0) * 0.35;
+    sky += sunCol * (sunDisk * sunInt * 14.0 + sunHalo * sunInt * 0.35) * exp(-tauSun * 0.6);
+
+    return max(sky, vec3(0.0));
+}
+
 vec3 sampleHdri(vec3 dir) {
+    if (ubo.skyExtra.x < 0.5) {
+        return evalProceduralSky(dir);
+    }
     vec3 d = normalize(dir);
     float yaw = ubo.skyTop_giStrength.x;
     float cy = cos(yaw), sy = sin(yaw);
@@ -193,54 +249,9 @@ vec3 sampleHdri(vec3 dir) {
     return max(hdr, vec3(0.0)) * ubo.postParams.z;
 }
 
-// ---------------- 3D Radiance Cascade Trilinear Lookup (ZERO GRAIN!) ----------------
-int probeIndex(ivec3 c) {
-    c = clamp(c, ivec3(0), RC_DIMS - 1);
-    return (c.z * RC_DIMS.y + c.y) * RC_DIMS.x + c.x;
-}
-
-vec3 evalAmbientCube(GpuProbe pr, vec3 n) {
-    vec3 n2 = n * n;
-    vec3 col = vec3(0.0);
-    col += n2.x * ((n.x >= 0.0) ? pr.dir[0].rgb : pr.dir[1].rgb);
-    col += n2.y * ((n.y >= 0.0) ? pr.dir[2].rgb : pr.dir[3].rgb);
-    col += n2.z * ((n.z >= 0.0) ? pr.dir[4].rgb : pr.dir[5].rgb);
-    return col;
-}
-
-vec3 sampleRadianceCascade(vec3 worldPos, vec3 sampleDir) {
-    vec3 biasedPos = worldPos + sampleDir * 0.28;
-    vec3 uvw = clamp((biasedPos - RC_MIN) / (RC_MAX - RC_MIN), vec3(0.0), vec3(0.9999));
-    vec3 gPos = uvw * vec3(RC_DIMS - 1);
-    ivec3 i0 = ivec3(floor(gPos));
-    ivec3 i1 = min(i0 + 1, RC_DIMS - 1);
-    vec3 f = fract(gPos);
-
-    vec3 sumCol = vec3(0.0);
-    float sumW = 0.0;
-    for (int dz = 0; dz <= 1; ++dz) {
-        for (int dy = 0; dy <= 1; ++dy) {
-            for (int dx = 0; dx <= 1; ++dx) {
-                ivec3 ic = ivec3(dx == 0 ? i0.x : i1.x, dy == 0 ? i0.y : i1.y, dz == 0 ? i0.z : i1.z);
-                float tw = (dx == 0 ? (1.0 - f.x) : f.x) *
-                           (dy == 0 ? (1.0 - f.y) : f.y) *
-                           (dz == 0 ? (1.0 - f.z) : f.z);
-                GpuProbe pr = probesIn[probeIndex(ic)];
-                float valid = pr.dir[0].w; // 1.0 if probe is in open air, 0.0 if inside wall/solid
-                vec3 pWorld = mix(RC_MIN, RC_MAX, vec3(ic) / vec3(RC_DIMS - 1));
-                vec3 toP = pWorld - worldPos;
-                float dist = length(toP);
-                float frontW = (dist > 0.01) ? smoothstep(-0.25, 0.25, dot(toP / dist, sampleDir)) : 1.0;
-                float w = tw * valid * (0.15 + 0.85 * frontW);
-                if (w > 1e-5) {
-                    sumCol += evalAmbientCube(pr, sampleDir) * w;
-                    sumW += w;
-                }
-            }
-        }
-    }
-    if (sumW > 1e-5) return sumCol / sumW;
-    return evalAmbientCube(probesIn[probeIndex(i0)], sampleDir);
+// Clean hemisphere sky ambient replacement (replaces legacy Radiance Cascade in v0.6.0)
+vec3 sampleSkyHemisphere(vec3 n) {
+    return evalProceduralSky(normalize(n)) * 0.22;
 }
 
 // ---------------- Orthonormal Basis & Sampling ----------------
@@ -878,8 +889,26 @@ void evaluateMaterialDetailEx(int detailId, vec3 p, inout vec3 n, float dist, in
     }
 }
 
+vec2 computeWorldBoxUV(vec3 p, vec3 n, vec2 uvScale) {
+    vec3 an = abs(n);
+    vec2 wuv;
+    if (an.y >= an.x && an.y >= an.z) {
+        wuv = p.xz;
+    } else if (an.x >= an.z) {
+        wuv = vec2(p.z, -p.y);
+    } else {
+        wuv = vec2(p.x, -p.y);
+    }
+    return wuv * max(uvScale, vec2(0.001));
+}
+
 void applyBindlessMaterialTextures(GpuMaterial m, vec2 uv, vec3 p, inout vec3 n, inout vec3 albedo, inout float rough) {
-    vec2 sampleUv = (dot(uv, uv) > 1e-8) ? uv : (abs(n.y) > 0.5 ? p.xz * 0.5 : (abs(n.x) > 0.5 ? p.zy * 0.5 : p.xy * 0.5));
+    vec2 sampleUv;
+    if (m.uvParams.x > 0.5) {
+        sampleUv = computeWorldBoxUV(p, n, m.uvParams.yz);
+    } else {
+        sampleUv = (dot(uv, uv) > 1e-8) ? uv : computeWorldBoxUV(p, n, vec2(0.5));
+    }
     int albIdx = int(floor(m.texIndices.x + 0.5));
     int nrmIdx = int(floor(m.texIndices.y + 0.5));
     int rghIdx = int(floor(m.texIndices.z + 0.5));

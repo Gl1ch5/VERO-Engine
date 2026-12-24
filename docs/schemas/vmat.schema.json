@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VERO PBR Material (.vmat)",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "format": {
+      "const": "vero.vmat"
+    },
+    "version": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "albedo": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "roughness": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "metallic": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "ior": {
+      "type": "number"
+    },
+    "transmission": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "worldUV": {
+      "type": "boolean"
+    },
+    "uvScale": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "albedoTexture": {
+      "type": "string"
+    },
+    "normalTexture": {
+      "type": "string"
+    },
+    "roughnessTexture": {
+      "type": "string"
+    }
+  }
+}

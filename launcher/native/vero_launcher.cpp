@@ -40,7 +40,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const char* kLauncherVersion = "0.5.0";
+static constexpr const char* kLauncherVersion = "0.6.0";
 static constexpr const char* kDefaultRepo     = "Gl1ch5/VERO-Engine";
 static constexpr UINT        WM_RPC_RESPONSE  = WM_APP + 101;
 
@@ -347,7 +347,7 @@ static bool httpRequest(const std::string& urlUtf8, std::string* outBody, const 
         return false;
     }
 
-    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.5.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) { errOut = "WinHttpOpen failed"; return false; }
 
@@ -593,8 +593,13 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
 
         std::error_code ec;
         fs::create_directories(projDir, ec);
-        // Copy template if present next to launcher
-        fs::path tplDir = getExeDir() / L"templates" / L"default";
+        std::string tplId = params.has("template") ? params["template"].asStr("first_person") : "first_person";
+        if (tplId.empty()) tplId = "first_person";
+        // Check user-downloaded templates first, then bundled templates next to launcher
+        fs::path userTplDir = getDataRoot() / L"templates" / toWide(tplId);
+        fs::path bundledTplDir = getExeDir() / L"templates" / toWide(tplId);
+        fs::path tplDir = fs::exists(userTplDir, ec) ? userTplDir
+                        : (fs::exists(bundledTplDir, ec) ? bundledTplDir : (getExeDir() / L"templates" / L"default"));
         if (fs::exists(tplDir, ec)) {
             fs::copy(tplDir, projDir, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         } else {
@@ -612,11 +617,14 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         fs::path veroFile = projDir / L"project.vero";
         std::ostringstream pv;
         pv << "{\n"
+           << "  \"format\": \"vero.project\",\n"
            << "  \"name\": \"" << jsonEsc(name) << "\",\n"
            << "  \"description\": \"" << jsonEsc(desc) << "\",\n"
-           << "  \"engineVersion\": \"" << kLauncherVersion << "\",\n"
-           << "  \"mainScene\": \"scenes/main.vscene\",\n"
-           << "  \"icon\": \"icon.png\"\n"
+           << "  \"engine_version\": \"" << kLauncherVersion << "\",\n"
+           << "  \"main_scene\": \"scenes/main.vscene\",\n"
+           << "  \"icon\": \"icon.png\",\n"
+           << "  \"template\": \"" << jsonEsc(tplId) << "\",\n"
+           << "  \"render\": { \"spp\": 1, \"bounces\": 2, \"reconstruct\": \"DLSS_RR\", \"dlss_mode\": \"Quality\" }\n"
            << "}\n";
         writeFileUtf8(veroFile, pv.str());
 
@@ -672,15 +680,106 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         return "{\"ok\":true,\"version\":\"local\",\"installedVersions\":" + serializeVersionsArray(vers) + "}";
     }
 
-    if (method == "launch_project") {
-        std::string projPath = params.has("path") ? params["path"].asStr() : "";
-        auto vers = scanInstalledVersions(st);
-        if (vers.empty()) {
-            return "{\"ok\":false,\"error\":\"No VERO Engine build installed. Install it in the Engine tab or click Add local build.\"}";
+    if (method == "list_templates") {
+        std::error_code ec;
+        struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
+        static const TplMeta catalog[] = {
+            {"first_person", "First-Person Arena", "Unreal-style VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.0/VeroDemo-0.6.0.zip"},
+            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.0.zip"},
+            {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.0.zip"}
+        };
+        std::ostringstream ss;
+        ss << "{\"ok\":true,\"templates\":[";
+        for (size_t i = 0; i < 3; ++i) {
+            fs::path uDir = getDataRoot() / L"templates" / toWide(catalog[i].id);
+            fs::path bDir = getExeDir() / L"templates" / toWide(catalog[i].id);
+            bool installed = fs::exists(uDir / L"project.vero", ec) || fs::exists(bDir / L"project.vero", ec);
+            if (i > 0) ss << ",";
+            ss << "{\"id\":\"" << catalog[i].id
+               << "\",\"name\":\"" << jsonEsc(catalog[i].name)
+               << "\",\"description\":\"" << jsonEsc(catalog[i].desc)
+               << "\",\"tag\":\"" << catalog[i].tag
+               << "\",\"installed\":" << (installed ? "true" : "false")
+               << ",\"downloadUrl\":\"" << catalog[i].url << "\"}";
         }
-        fs::path exePath(toWide(vers[0].path));
+        ss << "]}";
+        return ss.str();
+    }
+
+    if (method == "download_template") {
+        std::string tplId = params.has("id") ? params["id"].asStr("first_person") : "first_person";
+        std::string url   = params.has("url") ? params["url"].asStr("") : "";
+        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.0/VeroDemo-0.6.0.zip";
+        std::error_code ec;
+        fs::path tplRoot = getDataRoot() / L"templates";
+        fs::path destDir = tplRoot / toWide(tplId);
+        fs::path tmpZip  = tplRoot / (toWide(tplId) + L".zip");
+        fs::create_directories(tplRoot, ec);
+        std::string err;
+        if (!httpRequest(url, nullptr, &tmpZip, err)) {
+            return "{\"ok\":false,\"error\":\"Template download failed: " + jsonEsc(err) + "\"}";
+        }
+        fs::path extractTmp = tplRoot / (toWide(tplId) + L"_extract");
+        fs::remove_all(extractTmp, ec);
+        if (!extractZipSilent(tmpZip, extractTmp)) {
+            fs::remove(tmpZip, ec);
+            return "{\"ok\":false,\"error\":\"Failed to extract template archive\"}";
+        }
+        fs::remove(tmpZip, ec);
+        // Locate template folder inside archive (either direct project.vero or templates/<id>/project.vero)
+        fs::path foundVero = findProjectVeroRecursive(extractTmp / L"templates" / toWide(tplId));
+        if (foundVero.empty()) foundVero = findProjectVeroRecursive(extractTmp);
+        if (foundVero.empty()) {
+            fs::remove_all(extractTmp, ec);
+            return "{\"ok\":false,\"error\":\"No project.vero found inside downloaded template\"}";
+        }
+        fs::remove_all(destDir, ec);
+        fs::create_directories(destDir, ec);
+        fs::copy(foundVero.parent_path(), destDir, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        fs::remove_all(extractTmp, ec);
+        return "{\"ok\":true,\"id\":\"" + jsonEsc(tplId) + "\"}";
+    }
+
+    if (method == "clone_project") {
+        std::string srcVero = params.has("path") ? params["path"].asStr() : "";
+        std::string newName = params.has("newName") ? params["newName"].asStr() : "";
+        if (srcVero.empty()) return "{\"ok\":false,\"error\":\"Source project path required\"}";
+        fs::path srcDir = fs::path(toWide(srcVero)).parent_path();
+        if (newName.empty()) newName = toUtf8(srcDir.filename().wstring()) + "_Copy";
+        fs::path dstDir = srcDir.parent_path() / toWide(newName);
+        std::error_code ec;
+        fs::create_directories(dstDir, ec);
+        fs::copy(srcDir, dstDir, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        ProjectEntry entry; std::string err;
+        registerProjectVero(st, dstDir / L"project.vero", entry, err);
+        return "{\"ok\":true,\"projects\":" + serializeProjectsArray(st.projects) + "}";
+    }
+
+    if (method == "open_doc") {
+        std::string doc = params.has("doc") ? params["doc"].asStr("AGENTS.md") : "AGENTS.md";
+        std::string url = "https://github.com/" + st.repo + "/blob/main/" + doc;
+        ShellExecuteW(g_hwnd, L"open", toWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return "{\"ok\":true}";
+    }
+
+    if (method == "launch_project") {
+        std::string projPath   = params.has("path") ? params["path"].asStr() : "";
+        bool playMode          = params.has("playMode") && params["playMode"].asBool(false);
+        bool smokeTest         = params.has("smokeTest") && params["smokeTest"].asBool(false);
+        std::string extraArgs  = params.has("extraArgs") ? params["extraArgs"].asStr("") : "";
+        std::string enginePath = params.has("enginePath") ? params["enginePath"].asStr("") : "";
+
+        auto vers = scanInstalledVersions(st);
+        fs::path exePath;
+        if (!enginePath.empty()) exePath = fs::path(toWide(enginePath));
+        else if (!vers.empty())  exePath = fs::path(toWide(vers[0].path));
+        else return "{\"ok\":false,\"error\":\"No VERO Engine build installed. Install it in the Engine tab or click Add local build.\"}";
+
         std::wstring cmdArgs = L"--project \"" + toWide(projPath) + L"\"";
+        if (playMode)   cmdArgs += L" --play";
+        if (smokeTest)  cmdArgs += L" --smoke-test";
         if (st.slVerbose) cmdArgs += L" --sl-verbose";
+        if (!extraArgs.empty()) cmdArgs += L" " + toWide(extraArgs);
 
         HINSTANCE hRes = ShellExecuteW(g_hwnd, L"open", exePath.wstring().c_str(), cmdArgs.c_str(),
                                        exePath.parent_path().wstring().c_str(), SW_SHOWNORMAL);

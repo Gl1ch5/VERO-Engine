@@ -1,3 +1,4 @@
+#define VERO_AUDIO_IMPLEMENTATION
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -21,6 +22,15 @@
 #include "scripting_cpp.hpp"
 #include "ui_bridge.hpp"
 #include "font_loader.hpp"
+#include "logger.hpp"
+#include "crash_reporter.hpp"
+#include "undo_redo.hpp"
+#include "debug_draw.hpp"
+#include "input_system.hpp"
+#include "audio.hpp"
+#include "module.hpp"
+#include "../modules/vehicle_arcade/vehicle_arcade_module.hpp"
+#include "../third_party/imguizmo/ImGuizmo.h" 
 #include <filesystem>
 
 #include <algorithm>
@@ -43,6 +53,24 @@ static bool g_isFullscreen = false;
 static WINDOWPLACEMENT g_windowedPlacement{sizeof(WINDOWPLACEMENT)};
 static bool g_toggleFullscreen = false;
 static bool g_resizePending = false;
+enum class PlayState { Stopped = 0, Playing = 1, Paused = 2 };
+static PlayState g_playState = PlayState::Playing;
+static std::string g_playSnapshotJson;
+static ImGuizmo::OPERATION g_gizmoOp = ImGuizmo::TRANSLATE;
+static vero::UndoRedoStack g_undoStack(64);
+static vero::DebugDraw g_debugDraw;
+static vero::InputSystem g_inputSys;
+static vero::AudioSystem g_audioSys;
+static vero::ModuleRegistry g_modules;
+static vero::VehicleArcadeModule* g_vehicleMod = nullptr;
+static bool g_requestSaveScene = false;
+static bool g_requestUndo = false;
+static bool g_requestRedo = false;
+static bool g_requestPlay = false;
+static bool g_requestPause = false;
+static bool g_requestStop = false;
+static bool g_requestBenchmark = false;
+static std::string g_pendingSceneLoad;
 static uint32_t g_pendingW = 1280;
 static uint32_t g_pendingH = 720;
 
@@ -144,6 +172,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == VK_RETURN) return 0; // Suppress Windows beep on Alt+Enter
             return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_KEYDOWN:
+        if ((GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+            if (wp == 'S') { g_requestSaveScene = true; return 0; }
+            if (wp == 'Z') { g_requestUndo = true; return 0; }
+            if (wp == 'Y') { g_requestRedo = true; return 0; }
+        }
+        if (g_imguiOpen && g_playState != PlayState::Playing) {
+            if (wp == 'W') g_gizmoOp = ImGuizmo::TRANSLATE;
+            if (wp == 'E') g_gizmoOp = ImGuizmo::ROTATE;
+            if (wp == 'R') g_gizmoOp = ImGuizmo::SCALE;
+        }
             if (wp < 256) g_keys[wp] = true;
             if (wp == VK_F11) {
                 g_toggleImGui = true;
@@ -230,7 +268,88 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
 
     ImGui::SetNextWindowPos(ImVec2(18, 18), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(410, 640), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("VERO Engine v0.5.0 — Studio Inspector [F11]", &g_imguiOpen)) {
+    if (ImGui::Begin("VERO Engine v0.6.0 — Studio Inspector [F11]", &g_imguiOpen)) {
+        // Editor Toolbar: Play / Pause / Stop / Save / Undo / Redo / Gizmo
+        if (ImGui::Button(g_playState == PlayState::Playing ? "Playing" : "Play")) g_requestPlay = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Pause")) g_requestPause = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Stop")) g_requestStop = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Save (Ctrl+S)")) g_requestSaveScene = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Undo")) g_requestUndo = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Redo")) g_requestRedo = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Benchmark")) g_requestBenchmark = true;
+        ImGui::Checkbox("Debug Draw", &g_debugDraw.enabled);
+        ImGui::SameLine();
+        ImGui::Checkbox("Show Colliders", &g_debugDraw.showColliders);
+        if (ImGui::RadioButton("Move [W]", g_gizmoOp == ImGuizmo::TRANSLATE)) g_gizmoOp = ImGuizmo::TRANSLATE;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Rotate [E]", g_gizmoOp == ImGuizmo::ROTATE)) g_gizmoOp = ImGuizmo::ROTATE;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Scale [R]", g_gizmoOp == ImGuizmo::SCALE)) g_gizmoOp = ImGuizmo::SCALE;
+        ImGui::Separator();
+
+        if (ImGui::CollapsingHeader("Procedural Skybox (Nishita / Rayleigh+Mie)", ImGuiTreeNodeFlags_DefaultOpen)) {
+            int modeIdx = (scene.env.sky.skyMode == "hdri") ? 1 : 0;
+            const char* modes[] = {"Procedural (Nishita)", "HDRI Map"};
+            if (ImGui::Combo("Sky Mode", &modeIdx, modes, 2)) {
+                scene.env.sky.skyMode = (modeIdx == 1) ? "hdri" : "procedural";
+                scene.environmentDirty = true;
+            }
+            if (ImGui::SliderFloat("Sun Elevation", &scene.env.sky.sunElevationDeg, -5.0f, 89.0f)) {
+                scene.env.sunDir = scene.env.sky.computeSunDirection();
+            }
+            if (ImGui::SliderFloat("Sun Azimuth", &scene.env.sky.sunAzimuthDeg, 0.0f, 360.0f)) {
+                scene.env.sunDir = scene.env.sky.computeSunDirection();
+            }
+            if (ImGui::SliderFloat("Sun Intensity", &scene.env.sky.sunIntensity, 0.1f, 20.0f)) {
+                scene.env.sunIntensity = scene.env.sky.sunIntensity;
+            }
+            ImGui::SliderFloat("Turbidity", &scene.env.sky.turbidity, 1.0f, 10.0f);
+            ImGui::ColorEdit3("Sun Color", &scene.env.sky.sunColor.x);
+            scene.env.sunColor = scene.env.sky.sunColor;
+            ImGui::ColorEdit3("Ground Albedo", &scene.env.sky.groundAlbedo.x);
+        }
+
+        if (ImGui::CollapsingHeader("Physical Camera & Post-Processing")) {
+            ImGui::Checkbox("Physical Camera (ISO/Aperture/Shutter)", &scene.env.physCam.enabled);
+            if (scene.env.physCam.enabled) {
+                ImGui::SliderFloat("ISO", &scene.env.physCam.iso, 50.0f, 6400.0f);
+                ImGui::SliderFloat("Aperture (f/)", &scene.env.physCam.aperture, 1.4f, 22.0f);
+                float invShutter = 1.0f / std::max(scene.env.physCam.shutterSpeed, 1e-4f);
+                if (ImGui::SliderFloat("Shutter (1/s)", &invShutter, 15.0f, 4000.0f)) {
+                    scene.env.physCam.shutterSpeed = 1.0f / invShutter;
+                }
+                ImGui::Text("Computed EV100: %.2f", scene.env.physCam.computeEV100());
+            }
+            ImGui::Checkbox("Bloom", &scene.env.postToggles.bloomEnabled);
+            ImGui::SameLine();
+            ImGui::Checkbox("Vignette", &scene.env.postToggles.vignetteEnabled);
+            ImGui::SameLine();
+            ImGui::Checkbox("Chromatic Ab.", &scene.env.postToggles.chromaticAbEnabled);
+            ImGui::Checkbox("Film Grain", &scene.env.postToggles.filmGrainEnabled);
+            ImGui::SameLine();
+            ImGui::Checkbox("Lens Distortion", &scene.env.postToggles.lensDistortEnabled);
+            if (scene.env.postToggles.vignetteEnabled) ImGui::SliderFloat("Vignette Str", &scene.env.postToggles.vignetteStrength, 0.0f, 1.0f);
+            if (scene.env.postToggles.filmGrainEnabled) ImGui::SliderFloat("Film Grain Str", &scene.env.postToggles.filmGrainStrength, 0.0f, 0.15f);
+        }
+
+        if (ImGui::CollapsingHeader("Console (Engine & QuickJS Logs)")) {
+            if (ImGui::Button("Clear Console")) vero::Logger::instance().clear();
+            ImGui::BeginChild("VeroConsoleScroll", ImVec2(0, 140), true);
+            auto logs = vero::Logger::instance().getEntries(128);
+            for (const auto& le : logs) {
+                ImVec4 col(0.85f, 0.87f, 0.90f, 1.0f);
+                if (le.level == vero::LogLevel::Warn)  col = ImVec4(1.0f, 0.82f, 0.30f, 1.0f);
+                if (le.level == vero::LogLevel::Error) col = ImVec4(1.0f, 0.35f, 0.35f, 1.0f);
+                ImGui::TextColored(col, "[%s][%s] %s", le.timestamp.c_str(), le.category.c_str(), le.message.c_str());
+            }
+            ImGui::EndChild();
+        }
         // ---- Telemetry & Display ----
         ImGui::Text("GPU: %s", renderer.gpuName.c_str());
         ImGui::Text("FPS: %.1f (%.2f ms) | RT: %s", smoothFps, smoothMs,
@@ -425,7 +544,7 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
             const auto& gt = renderer.gpuTimings;
             ImGui::Text("Total GPU: %.2f ms  (FPS: %.1f)", gt.totalGpuMs, smoothFps);
             ImGui::BulletText("Grass Refit + TLAS : %.2f ms  (%u clusters)", gt.grassTlasMs, renderer.rtAccel.lastActiveGrassInstances);
-            ImGui::BulletText("3D Radiance Cache  : %.2f ms", gt.radianceMs);
+            ImGui::BulletText("Pure Path Tracing  : %.2f ms", gt.pathtraceMs);
             ImGui::BulletText("G-Buffer + Decals  : %.2f ms", gt.gbufferMs);
             ImGui::BulletText("Path Tracing       : %.2f ms", gt.pathtraceMs);
             ImGui::BulletText("Volumetric Fog 1/2 : %.2f ms", gt.volFogMs);
@@ -487,6 +606,20 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
 }
 
 int main(int argc, char** argv) {
+    vero::CrashReporter::install("vero_crash.log");
+    vero::Logger::instance().initFileSink("vero_engine.log");
+    bool cliPlay = false;
+    bool cliSmokeTest = false;
+    bool cliSmokeTestHeadless = false;
+    bool cliBenchmark = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--play") cliPlay = true;
+        else if (a == "--smoke-test") cliSmokeTest = true;
+        else if (a == "--smoke-test-headless") cliSmokeTestHeadless = true;
+        else if (a == "--benchmark") cliBenchmark = true;
+    }
+    if (cliPlay) g_playState = PlayState::Playing;
     char exePathBuf[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, exePathBuf, MAX_PATH);
     std::filesystem::path exeDir = std::filesystem::path(exePathBuf).parent_path();
@@ -530,7 +663,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.5.0 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.0 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -557,15 +690,31 @@ int main(int argc, char** argv) {
             std::cerr << "[VERO] Warning: Failed to load " << scenePath << ": " << err << "\n";
         }
     } else {
-        // Default fallback: look for project.vero or scenes/white_hall_skylights.aether.json next to exe
-        std::string defProj = (exeDir / "project.vero").string();
-        std::string defScene = (exeDir / "scenes" / "white_hall_skylights.aether.json").string();
-        if (std::filesystem::exists(defProj) && projectSys.loadProject(defProj, err)) {
-            projectSys.loadVScene(projectSys.project.mainScene, ecs, scene, err);
-        } else if (std::filesystem::exists(defScene)) {
-            scene.loadFromFile(defScene, err);
-        } else {
-            scene.loadFromFile("scenes/white_hall_skylights.aether.json", err);
+        // BUG-011: Clean v0.6.0 project/template fallback (no missing white_hall_skylights.aether.json)
+        std::vector<std::string> candidates = {
+            (exeDir / "project.vero").string(),
+            (exeDir / "templates" / "first_person" / "project.vero").string(),
+            (exeDir / "templates" / "basic_sky" / "project.vero").string(),
+            "templates/first_person/project.vero",
+            "templates/basic_sky/project.vero"
+        };
+        bool loadedAny = false;
+        for (const auto& c : candidates) {
+            if (std::filesystem::exists(c) && projectSys.loadProject(c, err)) {
+                projectSys.loadVScene(projectSys.project.mainScene, ecs, scene, err);
+                loadedAny = true;
+                break;
+            }
+        }
+        if (!loadedAny) {
+            VERO_LOG_INFO("VERO", "No project.vero found — creating procedural default scene");
+            auto& fl = ecs.createEntity("Ground", "ent_ground");
+            fl.transform.position = {0.0f, -0.5f, 0.0f}; fl.transform.scale = {20.0f, 0.5f, 20.0f};
+            fl.meshRenderer.enabled = true; fl.material.enabled = true; fl.material.albedo = {0.22f, 0.23f, 0.25f};
+            auto& cb = ecs.createEntity("ReferenceCube", "ent_cube");
+            cb.transform.position = {0.0f, 0.5f, -3.0f}; cb.transform.scale = {0.5f, 0.5f, 0.5f};
+            cb.meshRenderer.enabled = true; cb.material.enabled = true; cb.material.albedo = {0.18f, 0.42f, 0.78f};
+            projectSys.syncEcsToRenderScene(ecs, scene);
         }
     }
 
@@ -581,6 +730,47 @@ int main(int argc, char** argv) {
     std::string gameDll = projectSys.resolveProjectPath("bin/game.dll");
     cppHost.ctxData.keyQueryFn = jsEngine.keyQueryFn;
     cppHost.init(&ecs, &physicsWorld, gameDll);
+    g_inputSys.loadFromJson(projectSys.project.inputActions);
+    g_audioSys.init(cliSmokeTestHeadless);
+    auto vMod = std::make_unique<vero::VehicleArcadeModule>();
+    g_vehicleMod = vMod.get();
+    g_modules.registerModule(std::move(vMod));
+    vero::ModuleContext modCtx{&ecs, &g_inputSys, 1.0f / 60.0f, 0.0};
+    g_modules.initAll(modCtx);
+
+    jsEngine.audio = &g_audioSys;
+    jsEngine.input = &g_inputSys;
+    jsEngine.debugDraw = &g_debugDraw;
+    jsEngine.sceneLoadFn = [&](const std::string& path) -> bool { g_pendingSceneLoad = path; return true; };
+    jsEngine.sceneReloadFn = [&]() -> bool { g_pendingSceneLoad = projectSys.activeScenePath; return true; };
+    jsEngine.vehicleInputFn = [&](uint32_t id, float thr, float brk, float str) {
+        if (auto* e = ecs.findById(id); e && g_vehicleMod) g_vehicleMod->setControls(e->uid, thr - brk, str, false);
+    };
+    jsEngine.vehicleSpeedFn = [&](uint32_t id) -> float {
+        if (auto* e = ecs.findById(id); e && g_vehicleMod) return g_vehicleMod->getState(e->uid).speed;
+        return 0.0f;
+    };
+
+    if (cliSmokeTestHeadless) {
+        VERO_LOG_INFO("SMOKE", "Running headless smoke-test (5 ticks)...");
+        for (int t = 0; t < 5; ++t) {
+            g_inputSys.beginFrame();
+            physicsWorld.step(1.0f / 60.0f, ecs);
+            jsEngine.step(1.0f / 60.0f, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
+            cppHost.step(1.0f / 60.0f);
+            modCtx.dt = 1.0f / 60.0f; modCtx.elapsedTime = t / 60.0;
+            g_modules.tickAll(modCtx);
+            if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
+        }
+        bool pass = (jsEngine.errorCount == 0);
+        VERO_LOG_INFO("SMOKE", "Headless smoke-test %s (entities=%zu, jsErrors=%u)",
+                      pass ? "PASSED" : "FAILED", ecs.entities.size(), jsEngine.errorCount);
+        g_modules.shutdownAll(modCtx);
+        g_audioSys.shutdown();
+        jsEngine.shutdown();
+        physicsWorld.shutdown();
+        return pass ? 0 : 1;
+    }
 
     std::string shaderDir = (exeDir / "shaders").string();
     if (!std::filesystem::exists(shaderDir)) shaderDir = "shaders";
@@ -591,7 +781,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(initW, initH, shaderDir, hInst, hwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.5.0", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.0", MB_ICONERROR);
         return 1;
     }
 
@@ -621,6 +811,109 @@ int main(int argc, char** argv) {
     server.projectSys = &projectSys;
     server.uiBridge = &uiBridge;
     server.start(&scene, renderer.gpuName, 7777);
+    server.extendedCommandFn = [&](const std::string& act, const Json& cmd, Json& resp) -> bool {
+        resp = Json::object();
+        if (act == "play")  { g_requestPlay = true;  resp["ok"] = true; resp["state"] = "playing"; return true; }
+        if (act == "pause") { g_requestPause = true; resp["ok"] = true; resp["state"] = "paused";  return true; }
+        if (act == "stop")  { g_requestStop = true;  resp["ok"] = true; resp["state"] = "stopped"; return true; }
+        if (act == "undo")  { g_requestUndo = true;  resp["ok"] = true; return true; }
+        if (act == "redo")  { g_requestRedo = true;  resp["ok"] = true; return true; }
+        if (act == "saveScene") { g_requestSaveScene = true; resp["ok"] = true; return true; }
+        if (act == "runBenchmark") { g_requestBenchmark = true; resp["ok"] = true; return true; }
+        if (act == "loadScene") {
+            if (auto* p = cmd.get("path")) { g_pendingSceneLoad = p->asStr(""); resp["ok"] = true; return true; }
+        }
+        if (act == "simulateInput") {
+            std::string key = cmd.get("action") ? cmd.get("action")->asStr("") : (cmd.get("key") ? cmd.get("key")->asStr("") : "");
+            int frames = cmd.get("frames") ? cmd.get("frames")->asInt(1) : 1;
+            if (!key.empty()) g_inputSys.simulateInput(key, frames);
+            resp["ok"] = !key.empty();
+            return true;
+        }
+        if (act == "createEntity") {
+            g_undoStack.pushUndo("createEntity", projectSys.serializeVSceneString(ecs));
+            std::string name = cmd.get("name") ? cmd.get("name")->asStr("Entity") : "Entity";
+            std::string uid  = cmd.get("id") ? cmd.get("id")->asStr("") : "";
+            auto& e = ecs.createEntity(name, uid);
+            vero::ECSWorld::applyJsonToEntity(e, cmd);
+            ecs.dirtyFlags.setAll();
+            resp["ok"] = true; resp["id"] = int(e.id); resp["uid"] = e.uid;
+            return true;
+        }
+        if (act == "destroyEntity") {
+            g_undoStack.pushUndo("destroyEntity", projectSys.serializeVSceneString(ecs));
+            bool ok = false;
+            if (auto* u = cmd.get("uid")) ok = ecs.destroyByUid(u->asStr(""));
+            else if (auto* i = cmd.get("id")) ok = ecs.destroyById(uint32_t(i->asInt(0)));
+            ecs.dirtyFlags.geometryDirty = true; ecs.dirtyFlags.tlasDirty = true;
+            resp["ok"] = ok;
+            return true;
+        }
+        if (act == "duplicateEntity") {
+            std::string uid = cmd.get("uid") ? cmd.get("uid")->asStr("") : "";
+            if (auto* src = ecs.findByUid(uid)) {
+                g_undoStack.pushUndo("duplicateEntity", projectSys.serializeVSceneString(ecs));
+                auto copy = *src;
+                auto& dst = ecs.createEntity(src->name + "_copy");
+                uint32_t newId = dst.id; std::string newUid = dst.uid;
+                dst = copy; dst.id = newId; dst.uid = newUid;
+                dst.rigidBody.joltBodyId = 0xFFFFFFFFu;
+                ecs.dirtyFlags.setAll();
+                resp["ok"] = true; resp["uid"] = dst.uid; resp["id"] = int(dst.id);
+                return true;
+            }
+            resp["ok"] = false; return true;
+        }
+        if (act == "getEntity") {
+            std::string uid = cmd.get("uid") ? cmd.get("uid")->asStr("") : "";
+            if (auto* e = ecs.findByUid(uid)) {
+                resp["ok"] = true; resp["uid"] = e->uid; resp["name"] = e->name; resp["active"] = e->active;
+                resp["position"] = vec3ToJson(e->transform.position);
+                return true;
+            }
+            resp["ok"] = false; return true;
+        }
+        if (act == "setComponent" || act == "updateMaterial") {
+            std::string uid = cmd.get("uid") ? cmd.get("uid")->asStr("") : "";
+            if (auto* e = ecs.findByUid(uid)) {
+                g_undoStack.pushUndo(act, projectSys.serializeVSceneString(ecs));
+                vero::ECSWorld::applyJsonToEntity(*e, cmd);
+                ecs.dirtyFlags.materialDirty = true; ecs.dirtyFlags.transformDirty = true;
+                resp["ok"] = true; return true;
+            }
+            resp["ok"] = false; return true;
+        }
+        if (act == "setCameraTransform") {
+            if (auto* p = cmd.get("position")) scene.camera.position = vero::ECSWorld::parseVec3(p, scene.camera.position);
+            if (auto* y = cmd.get("yaw")) scene.camera.yaw = float(y->asNum(scene.camera.yaw));
+            if (auto* pi = cmd.get("pitch")) scene.camera.pitch = float(pi->asNum(scene.camera.pitch));
+            if (auto* fv = cmd.get("fov")) scene.camera.fovDeg = float(fv->asNum(scene.camera.fovDeg));
+            resp["ok"] = true; return true;
+        }
+        if (act == "getGpuTimings") {
+            resp["ok"] = true;
+            resp["gbufferMs"] = renderer.gpuTimings.gbufferMs;
+            resp["pathtraceMs"] = renderer.gpuTimings.pathtraceMs;
+            resp["reconMs"] = renderer.gpuTimings.reconMs;
+            resp["postMs"] = renderer.gpuTimings.postMs;
+            return true;
+        }
+        if (act == "getPhysicsState") {
+            resp["ok"] = true;
+            resp["entityCount"] = int(ecs.entities.size());
+            resp["playState"] = int(g_playState);
+            return true;
+        }
+        if (act == "getConsoleLogs") {
+            Json arr = Json::array();
+            for (const auto& le : vero::Logger::instance().getEntries(64)) {
+                arr.push("[" + le.timestamp + "][" + le.category + "] " + le.message);
+            }
+            resp["ok"] = true; resp["logs"] = arr;
+            return true;
+        }
+        return false;
+    };
     server.dlssRRSupported = renderer.sl.dlssRRSupported;
     server.reflexSupported = renderer.sl.reflexSupported;
     server.hwRtSupported = renderer.hwRtSupported;
@@ -630,7 +923,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.5.0 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.0 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -886,25 +1179,136 @@ int main(int argc, char** argv) {
             drawAetherImGui(renderer, scene, player, hwnd, smoothFps, smoothMs);
         }
 
-        // Handle deterministic AgentServer step(dt) requests
-        int stepCount = server.requestedStepFrames.exchange(0);
-        if (stepCount > 0) {
-            float sdt = server.requestedStepDt.load();
-            for (int i = 0; i < stepCount; ++i) {
-                if (g_hotReloadScripts) {
+        // Process editor toolbar / shortcut actions (Play, Pause, Stop, Save, Undo, Redo)
+        g_inputSys.beginFrame();
+        if (g_hotReloadScripts) {
             g_hotReloadScripts = false;
             jsEngine.hotReloadAll();
             cppHost.reload();
         }
-        physicsWorld.step(dt, ecs);
-        jsEngine.step(dt, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
-        cppHost.step(dt);
-        if (!ecs.entities.empty()) {
-            projectSys.syncEcsToRenderScene(ecs, scene);
+        if (g_requestSaveScene) {
+            g_requestSaveScene = false;
+            std::string sErr;
+            if (projectSys.saveVScene("", ecs, sErr)) VERO_LOG_INFO("EDITOR", "Saved scene atomically.");
+            else VERO_LOG_ERROR("EDITOR", "Save failed: %s", sErr.c_str());
         }
-        renderer.renderFrame(scene, &hud, elapsed + i * sdt, false, false, sdt);
+        if (g_requestPlay && g_playState != PlayState::Playing) {
+            g_requestPlay = false;
+            if (g_playState == PlayState::Stopped) g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
+            g_playState = PlayState::Playing;
+            VERO_LOG_INFO("EDITOR", "Entered Play Mode");
+        }
+        if (g_requestPause) { g_requestPause = false; g_playState = PlayState::Paused; }
+        if (g_requestStop) {
+            g_requestStop = false;
+            g_playState = PlayState::Stopped;
+            if (!g_playSnapshotJson.empty()) {
+                std::string rErr;
+                projectSys.loadVSceneFromString(g_playSnapshotJson, ecs, scene, rErr);
+                physicsWorld.syncEntities(ecs);
+            }
+            VERO_LOG_INFO("EDITOR", "Stopped Play Mode — restored snapshot");
+        }
+        if (g_requestUndo) {
+            g_requestUndo = false;
+            std::string restoreJson, lbl;
+            if (g_undoStack.undo(projectSys.serializeVSceneString(ecs), restoreJson, &lbl)) {
+                std::string uErr;
+                projectSys.loadVSceneFromString(restoreJson, ecs, scene, uErr);
+                physicsWorld.syncEntities(ecs);
+            }
+        }
+        if (g_requestRedo) {
+            g_requestRedo = false;
+            std::string restoreJson, lbl;
+            if (g_undoStack.redo(projectSys.serializeVSceneString(ecs), restoreJson, &lbl)) {
+                std::string uErr;
+                projectSys.loadVSceneFromString(restoreJson, ecs, scene, uErr);
+                physicsWorld.syncEntities(ecs);
+            }
+        }
+        if (!g_pendingSceneLoad.empty()) {
+            std::string nextP = g_pendingSceneLoad;
+            g_pendingSceneLoad.clear();
+            std::string lErr;
+            if (projectSys.loadVScene(nextP, ecs, scene, lErr)) physicsWorld.syncEntities(ecs);
+        }
+
+        // BUG-001: Fixed Timestep (1/60s, max 4 substeps) in main loop — independent of AgentServer stepCount
+        static float s_fixedAccum = 0.0f;
+        constexpr float FIXED_DT = 1.0f / 60.0f;
+        if (g_playState == PlayState::Playing) {
+            s_fixedAccum = std::min(s_fixedAccum + dt, FIXED_DT * 4.0f);
+            int substeps = 0;
+            while (s_fixedAccum >= FIXED_DT && substeps < 4) {
+                physicsWorld.step(FIXED_DT, ecs);
+                if (auto* jolt = dynamic_cast<vero::JoltPhysicsBackend*>(physicsWorld.backend.get())) {
+                    for (const auto& ev : jolt->pollTriggerEvents()) {
+                        if (ev.entered) jsEngine.notifyTriggerEnter(ev.triggerEntityId, ev.otherEntityId);
+                        else            jsEngine.notifyTriggerExit(ev.triggerEntityId, ev.otherEntityId);
+                    }
+                }
+                jsEngine.step(FIXED_DT, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
+                cppHost.step(FIXED_DT);
+                vero::ModuleContext mctx{&ecs, &g_inputSys, FIXED_DT, double(elapsed)};
+                g_modules.tickAll(mctx);
+                s_fixedAccum -= FIXED_DT;
+                ++substeps;
+            }
+            if (substeps > 0 && !ecs.entities.empty()) {
+                projectSys.syncEcsToRenderScene(ecs, scene);
+            }
+        }
+
+        // Update 3D audio listener from active camera
+        {
+            Vec3 cR, cU, cF;
+            scene.camera.getBasis(cR, cU, cF);
+            g_audioSys.setListener(scene.camera.position, cF, cU);
+        }
+
+        // BUG-007: Deterministic AgentServer step(dt, seed) using sdt strictly
+        int stepCount = server.requestedStepFrames.exchange(0);
+        if (stepCount > 0) {
+            float sdt = server.requestedStepDt.load();
+            std::srand(server.requestedStepSeed.load());
+            for (int i = 0; i < stepCount; ++i) {
+                physicsWorld.step(sdt, ecs);
+                jsEngine.step(sdt, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
+                cppHost.step(sdt);
+                vero::ModuleContext mctx{&ecs, &g_inputSys, sdt, double(elapsed + i * sdt)};
+                g_modules.tickAll(mctx);
+                if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
+                renderer.renderFrame(scene, &hud, elapsed + i * sdt, false, false, sdt);
             }
             server.stepDone = true;
+        }
+
+        // Smoke-test & Benchmark auto-exit handling
+        static int s_frameCounter = 0;
+        static std::vector<float> s_benchMs;
+        ++s_frameCounter;
+        if (cliSmokeTest && s_frameCounter >= 5) {
+            bool pass = (jsEngine.errorCount == 0);
+            VERO_LOG_INFO("SMOKE", "GPU smoke-test %s (5 ticks, jsErrors=%u)", pass ? "PASSED" : "FAILED", jsEngine.errorCount);
+            PostQuitMessage(pass ? 0 : 1);
+        }
+        if (cliBenchmark || g_requestBenchmark) {
+            s_benchMs.push_back(smoothMs);
+            if (s_benchMs.size() >= 120) {
+                auto sorted = s_benchMs;
+                std::sort(sorted.begin(), sorted.end());
+                float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
+                float p99Ms = sorted[size_t(sorted.size() * 0.99f)];
+                std::ofstream bf("benchmark_result.json");
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.0\",\n  \"frames\": " << sorted.size()
+                   << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
+                   << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
+                VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS)", avgMs > 0.0f ? 1000.0f / avgMs : 0.0f);
+                s_benchMs.clear();
+                g_requestBenchmark = false;
+                if (cliBenchmark) PostQuitMessage(0);
+            }
         }
 
         // Update PS1 HUD at ~15Hz or immediately on state change
@@ -993,7 +1397,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.5.0 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.0 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

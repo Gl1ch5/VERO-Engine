@@ -1,0 +1,28 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.0",
+  "name": "vero_grid_slate",
+  "role": "Pillars / Structures / Machinery",
+  "albedo": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 0.24,
+  "metallic": 0.45,
+  "ior": 1.45,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "albedoTexture": "engine://dev_textures/vero_grid_slate/albedo.png",
+  "normalTexture": "engine://dev_textures/vero_grid_slate/normal.png",
+  "roughnessTexture": "engine://dev_textures/vero_grid_slate/roughness.png"
+}

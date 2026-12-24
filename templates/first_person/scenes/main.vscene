@@ -1,0 +1,667 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "env": "scenes/default.venv",
+  "entities": [
+    {
+      "id": "ent_player",
+      "name": "Player",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.75,
+            10.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.9,
+            0.4
+          ]
+        },
+        "Camera": {
+          "fov": 78.0,
+          "primary": true
+        },
+        "RigidBody": {
+          "motionType": "kinematic",
+          "mass": 75.0
+        },
+        "Collider": {
+          "shape": "capsule",
+          "radius": 0.38,
+          "halfHeight": 0.85
+        },
+        "Script": {
+          "js": "scripts/fps_controller.js",
+          "cppClass": "ArenaGame"
+        }
+      }
+    },
+    {
+      "id": "ent_arena_floor",
+      "name": "ArenaFloor",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            24.0,
+            0.5,
+            24.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            24.0,
+            0.5,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_wall_n",
+      "name": "Wall_North",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            3.0,
+            -24.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            24.0,
+            3.0,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_light.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            24.0,
+            3.0,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_wall_s",
+      "name": "Wall_South",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            3.0,
+            24.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            24.0,
+            3.0,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_light.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            24.0,
+            3.0,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_wall_e",
+      "name": "Wall_East",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            24.0,
+            3.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            3.0,
+            24.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_light.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            3.0,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_wall_w",
+      "name": "Wall_West",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -24.0,
+            3.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            3.0,
+            24.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_light.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            3.0,
+            24.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_arch_top",
+      "name": "Arch_Lintel",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            -6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            4.5,
+            0.6,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_light.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            4.5,
+            0.6,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_ramp",
+      "name": "Ramp_Orange",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -8.0,
+            1.1,
+            -2.0
+          ],
+          "rotation": [
+            18.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.5,
+            0.25,
+            4.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            2.5,
+            0.25,
+            4.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_platform",
+      "name": "UpperPlatform",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -8.0,
+            2.4,
+            -8.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            3.5,
+            0.3,
+            3.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            3.5,
+            0.3,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_pillar_1",
+      "name": "Pillar_L",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.0,
+            2.25,
+            -6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.65,
+            2.25,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.65,
+            2.25,
+            0.65
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_pillar_2",
+      "name": "Pillar_R",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            4.0,
+            2.25,
+            -6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.65,
+            2.25,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.65,
+            2.25,
+            0.65
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_crate_1",
+      "name": "PhysicsCube_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            2.0,
+            1.2,
+            1.0
+          ],
+          "rotation": [
+            0.0,
+            15.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 12.0,
+          "restitution": 0.25
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_crate_2",
+      "name": "PhysicsCube_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            2.2,
+            2.4,
+            1.1
+          ],
+          "rotation": [
+            0.0,
+            32.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 10.0,
+          "restitution": 0.3
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_crate_3",
+      "name": "PhysicsCube_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            3.5,
+            1.0,
+            0.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 15.0,
+          "restitution": 0.2
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_rope_01",
+      "name": "ArenaRope_XPBD",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.2,
+            -6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "RopeXPBD": {
+          "segments": 14,
+          "length": 3.2,
+          "radius": 0.04,
+          "stiffness": 0.96,
+          "substeps": 8,
+          "pinStart": true,
+          "pinEnd": false,
+          "endOffset": [
+            0.4,
+            -3.2,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ent_trigger_goal",
+      "name": "SafeZone_Trigger",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            8.0,
+            1.0,
+            -4.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.0,
+            0.05,
+            2.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_green.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            2.0,
+            1.5,
+            2.0
+          ],
+          "isTrigger": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+# AGENTS.md — VERO Engine v0.6.0 AI Agent Development Guide
+
+VERO Engine is a **Pure Hardware Path Tracing** C++20 game engine (`Vulkan 1.2+`, `VK_KHR_ray_query`, `NVIDIA Streamline SDK v2.14.16` DLSS Ray Reconstruction, `Jolt Physics`, `XPBD Ropes`, `QuickJS-ng`, `miniaudio`).
+
+## Architectural Invariants (Never Violate)
+1. **Pure Path Tracing Only:** Never add hybrid rasterization passes, baked lightmaps, or legacy Radiance Cascades.
+2. **Struct Alignment:** Keep `GpuObject` (80B), `GpuMaterial` (80B), `GpuLight` (64B), and `SceneUBO` (432B) strictly synchronized between `engine/src/math_types.hpp` and `engine/shaders/common.glsl`.
+3. **Zero Static Jitter:** Compute `MotionVectors` from unjittered `currViewProj`, `prevViewProj`, and `GpuObject::prevPos_pad`.
+4. **Target Hardware:** RTX 3070 Laptop 8 GB — 1920×1080, DLSS Quality, 1 SPP, 2 Bounces, 60 FPS.
+
+## Mandatory Prototyping Rule (VERO Grid)
+When building test scenes, arenas, or prototypes, **always** assign the built-in `engine://dev_materials/vero_grid_*.vmat` materials (which use `worldUV: true` for distortion-free `1.0M` world-space tiling) instead of flat untextured colors:
+- `engine://dev_materials/vero_grid_dark.vmat` — Floors, roads, ground surfaces.
+- `engine://dev_materials/vero_grid_light.vmat` — Walls, ceilings, architectural shells.
+- `engine://dev_materials/vero_grid_orange.vmat` — Ramps, stairs, triggers, hazards, interactive platforms.
+- `engine://dev_materials/vero_grid_blue.vmat` — Dynamic physics cubes, interactive props, accents.
+- `engine://dev_materials/vero_grid_slate.vmat` — Pillars, structural beams, machinery, vehicles.
+- `engine://dev_materials/vero_grid_green.vmat` — Safe zones, goal areas, nature placeholders.
+
+## Repository Map
+- `engine/src/` — Core engine headers (`math_types.hpp`, `ecs.hpp`, `project_system.hpp`, `scene.hpp`, `vk_renderer.hpp`, `streamline_bridge.hpp`, `scripting_js.hpp`, `agent_server.hpp`, `audio.hpp`, `input_system.hpp`, `debug_draw.hpp`, `module.hpp`, `logger.hpp`, `crash_reporter.hpp`, `undo_redo.hpp`, `main_win32.cpp`).
+- `engine/modules/<name>/` — Pluggable feature modules (`module.json` + header implementing `vero::IVeroModule`). Reference: `engine/modules/vehicle_arcade/`.
+- `engine/shaders/` — GLSL 4.60 compute & VFX shaders (`common.glsl`, `gbuffer.comp`, `pathtrace.comp`, `pt_denoise.comp`, `postprocess.comp`, `auto_exposure.comp`, `volumetric_fog.comp`, `particle.{vert,frag}`).
+- `engine/assets/dev_textures/` & `dev_materials/` — Generated 1024×1024 VERO Grid PBR sets (regenerate via `python3 tools/gen_dev_textures.py`).
+- `templates/` — Starter project templates (`first_person`, `basic_sky`, `default`).
+- `launcher/` — Native C++20 Win32 + WebView2 Hub (`vero_launcher.cpp`, `vero_updater.cpp`, `ui/`, `installer/`).
+- `docs/schemas/` — JSON Schemas for `project.vero`, `.vscene`, `.vmat`, `.venv`.
+- `docs/API_LLM.md` — HTTP/JSON-RPC AI-First control API on `http://127.0.0.1:7777`.
+- `tests/` — Headless integration test suite (`tests/test_vero_v060.cpp`) and 8 canonical validation scenes (`tests/scenes/`).
+
+## Adding a New Module
+1. Create `engine/modules/<my_module>/module.json` with `name`, `version`, `header`, and `components`.
+2. Implement `class MyModule : public vero::IVeroModule` in `engine/modules/<my_module>/<my_module>.hpp`.
+3. Register custom component data inside `Entity::customComponents` (auto-serialized to `.vscene`).
+4. Register the module in `g_modules.registerModule(...)` in `main_win32.cpp` and bind JS helpers in `scripting_js.hpp` if needed.
+5. Run `python3 scripts/build.py` — the build script auto-discovers `engine/modules/*/module.json`.
+
+## Build & Verification Commands
+```bash
+# 1. Regenerate VERO Grid PBR textures (if modified)
+python3 tools/gen_dev_textures.py
+
+# 2. Full reproducible Windows x64 build (shaders + VeroEngine.exe + VeroLauncher.exe + VeroUpdater.exe + game.dll)
+python3 scripts/build.py
+
+# 3. Smoke-test on Windows (GPU) or headless
+VeroEngine.exe --project templates/first_person/project.vero --smoke-test
+VeroEngine.exe --project templates/first_person/project.vero --smoke-test-headless
+
+# 4. Package release archives
+python3 package_release.py
+```

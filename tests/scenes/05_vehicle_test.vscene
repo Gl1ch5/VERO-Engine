@@ -1,0 +1,71 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "entities": [
+    {
+      "id": "vt_track",
+      "name": "Track",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            60,
+            0.5,
+            60
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        },
+        "RigidBody": {
+          "motionType": "static"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            60,
+            0.5,
+            60
+          ]
+        }
+      }
+    },
+    {
+      "id": "vt_car",
+      "name": "ArcadeCar",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.8,
+            0
+          ],
+          "scale": [
+            1.0,
+            0.5,
+            2.2
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat"
+        },
+        "Vehicle": {
+          "wheelRadius": 0.35,
+          "maxTorque": 480.0
+        }
+      }
+    }
+  ]
+}

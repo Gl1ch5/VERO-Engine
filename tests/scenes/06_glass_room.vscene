@@ -1,0 +1,95 @@
+{
+  "format": "vero.vscene",
+  "version": "0.6.0",
+  "entities": [
+    {
+      "id": "gr_floor",
+      "name": "Floor",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "scale": [
+            10,
+            0.5,
+            10
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat"
+        }
+      }
+    },
+    {
+      "id": "gr_pane1",
+      "name": "Glass1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.5,
+            -1.5
+          ],
+          "scale": [
+            2.5,
+            1.5,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.02,
+          "transmission": 0.94,
+          "ior": 1.52
+        }
+      }
+    },
+    {
+      "id": "gr_pane2",
+      "name": "Glass2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.5,
+            -3.5
+          ],
+          "scale": [
+            2.5,
+            1.5,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "albedo": [
+            0.92,
+            0.99,
+            0.96
+          ],
+          "roughness": 0.03,
+          "transmission": 0.94,
+          "ior": 1.52
+        }
+      }
+    }
+  ]
+}

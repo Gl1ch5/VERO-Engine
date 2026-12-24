@@ -183,7 +183,6 @@ public:
     VkDescriptorPool descPool = VK_NULL_HANDLE;
     VkDescriptorSet descSets[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
 
-    VkPipeline pipeRadiance = VK_NULL_HANDLE;
     VkPipeline pipeGBuffer = VK_NULL_HANDLE;
     VkPipeline pipePathTrace = VK_NULL_HANDLE;
     VkPipeline pipePtDenoise = VK_NULL_HANDLE;
@@ -658,7 +657,6 @@ public:
         vk.vkDeviceWaitIdle(device);
         bool ok = true;
         std::string sdir = hwRtSupported ? (shaderDir + "/rt") : shaderDir;
-        ok &= loadSpvPipeline(sdir + "/radiance_cascade.comp.spv", pipeRadiance);
         ok &= loadSpvPipeline(sdir + "/gbuffer.comp.spv",          pipeGBuffer);
         ok &= loadSpvPipeline(sdir + "/pathtrace.comp.spv",        pipePathTrace);
         ok &= loadSpvPipeline(sdir + "/pt_denoise.comp.spv",       pipePtDenoise);
@@ -740,7 +738,7 @@ public:
         }
 
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-        app.pApplicationName = "Aether Engine v4.4";
+        app.pApplicationName = "VERO Engine v0.6.0";
         app.applicationVersion = VK_MAKE_VERSION(4, 4, 0);
         app.pEngineName = "Aether";
         app.engineVersion = VK_MAKE_VERSION(4, 4, 0);
@@ -917,7 +915,7 @@ public:
         sl.updateDlssResolution(reconstructMode);
         renderW = sl.renderW;
         renderH = sl.renderH;
-        std::cout << "[VERO] VERO Engine v0.5.0 Pure Path Tracing | Reconstruct: " << reconstructModeName(reconstructMode)
+        std::cout << "[VERO] VERO Engine v0.6.0 Pure Path Tracing | Reconstruct: " << reconstructModeName(reconstructMode)
                   << " | SPP: " << ptSpp << " | Bounces: " << ptBounces << "\n";
 
         VkCommandPoolCreateInfo cpci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -959,8 +957,8 @@ public:
         createBuffer(matBuf, sizeof(GpuMaterial) * MAX_MATERIALS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hostProps);
         createBuffer(lightBuf, sizeof(GpuLight) * MAX_LIGHTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hostProps);
         for (int i = 0; i < 2; ++i) {
-            createBuffer(probeBuf[i], sizeof(GpuProbe) * RC_PROBE_COUNT, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hostProps);
-            std::memset(probeBuf[i].mapped, 0, sizeof(GpuProbe) * RC_PROBE_COUNT);
+            createBuffer(probeBuf[i], VkDeviceSize(64), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hostProps);
+            std::memset(probeBuf[i].mapped, 0, VkDeviceSize(64));
         }
         createBuffer(screenProbeBuf, VkDeviceSize(64) * MAX_SCREEN_PROBES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hostProps);
         std::memset(screenProbeBuf.mapped, 0, VkDeviceSize(64) * MAX_SCREEN_PROBES);
@@ -1698,6 +1696,15 @@ public:
                                     decalSystem.enabled ? decalSystem.globalOpacity : 0.0f,
                                     scatterSystem.windStrength,
                                     scatterSystem.enabled ? 1.0f : 0.0f);
+        if (env.physCam.enabled) {
+            ubo.colorParams.y = env.physCam.computeExposureCompensation();
+            ubo.colorParams.z = 0.0f; // Manual physical EV100 overrides auto-exposure
+        }
+        ubo.skyGround_turbidity = Vec4(env.sky.groundAlbedo, env.sky.turbidity);
+        ubo.skyExtra = Vec4(env.sky.skyMode == "hdri" ? 1.0f : 0.0f,
+                            float(env.postToggles.packBitmask()),
+                            env.postToggles.vignetteStrength,
+                            env.postToggles.filmGrainStrength);
         std::memcpy(uboBuf.mapped, &ubo, sizeof(SceneUBO));
 
         prevViewProj = outCurrVP;
@@ -1830,10 +1837,7 @@ public:
 
         vk.vkCmdBindDescriptorSets(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeLayout, 0, 1, &descSets[pingPong], 0, nullptr);
 
-        // Pass 0: Deterministic 3D Radiance Cascades (Zero-Grain World-Space GI!)
-        vk.vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeRadiance);
-        vk.vkCmdDispatch(cmdBuf, uint32_t((RC_PROBE_COUNT + 63) / 64), 1, 1);
-        computeBarrier();
+        // Pass 0: Legacy Radiance Cascades removed in v0.6.0 (BUG-009) — pure Path Tracing!
         writeTs(2);
 
         // Pass 1: Analytical G-Buffer + OBB Decals + Glass/Water + Depth/MVec/ReactiveMask
@@ -2077,7 +2081,6 @@ public:
         // Shutdown Streamline strictly BEFORE vkDestroyDevice (per checklist!)
         sl.shutdown();
 
-        if (pipeRadiance) vk.vkDestroyPipeline(device, pipeRadiance, nullptr);
         if (pipeGBuffer) vk.vkDestroyPipeline(device, pipeGBuffer, nullptr);
         if (pipePathTrace) vk.vkDestroyPipeline(device, pipePathTrace, nullptr);
 #if defined(_WIN32) && defined(AETHER_ENABLE_IMGUI)

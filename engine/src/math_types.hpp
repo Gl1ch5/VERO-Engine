@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace aether {
 
@@ -117,6 +118,7 @@ struct alignas(16) GpuObject {
     Vec4 size_param;  // xyz = halfExtents / radius, w = extra
     Vec4 rot_matId;   // xyz = euler rad, w = matId
     Vec4 anim_flags;  // x = animType, y = animSpeed, z = animAmp, w = solidFlag
+    Vec4 prevPos_pad; // xyz = previous frame center (Object Motion Vectors), w = hasPrev (1.0)
 };
 
 struct alignas(16) GpuMaterial {
@@ -124,6 +126,7 @@ struct alignas(16) GpuMaterial {
     Vec4 emissive_strength;  // rgb = emissive, w = emissiveIntensity
     Vec4 pbr_params;         // x = roughness, y = clearcoat, z = transmission/glass, w = detailId
     Vec4 texIndices;         // x = albedoTexIdx (-1=none), y = normalTexIdx, z = roughTexIdx, w = alphaCutoff
+    Vec4 uvParams;           // x = worldUV (0/1), y = uvScale.x, z = uvScale.y, w = ior
 };
 
 struct alignas(16) GpuLight {
@@ -222,6 +225,62 @@ struct WaterSettings {
     float causticStrength   = 1.45f;  // 0.0..3.0
 };
 
+struct ProceduralSkySettings {
+    std::string skyMode = "procedural"; // "procedural" | "hdri"
+    float sunElevationDeg = 38.0f;
+    float sunAzimuthDeg   = 135.0f;
+    float sunIntensity    = 4.6f;
+    Vec3  sunColor        = {1.0f, 0.96f, 0.89f};
+    float turbidity       = 2.6f;
+    Vec3  groundAlbedo    = {0.18f, 0.19f, 0.21f};
+
+    Vec3 computeSunDirection() const {
+        constexpr float D2R = 3.14159265358979323846f / 180.0f;
+        float el = sunElevationDeg * D2R;
+        float az = sunAzimuthDeg * D2R;
+        float ce = std::cos(el);
+        return normalize(Vec3(ce * std::sin(az), std::sin(el), -ce * std::cos(az)));
+    }
+};
+
+struct PhysicalCameraSettings {
+    bool  enabled      = false;
+    float iso          = 100.0f;
+    float aperture     = 4.0f;
+    float shutterSpeed = 1.0f / 125.0f;
+
+    float computeEV100() const {
+        float denom = shutterSpeed > 1e-6f ? shutterSpeed : 1e-6f;
+        float ratio = (aperture * aperture) / denom;
+        return std::log2(ratio > 1e-6f ? ratio : 1e-6f) - std::log2((iso > 1.0f ? iso : 100.0f) / 100.0f);
+    }
+    float computeExposureCompensation() const {
+        return 12.0f - computeEV100();
+    }
+};
+
+struct PostProcessToggles {
+    bool  bloomEnabled        = true;
+    bool  vignetteEnabled     = false;
+    bool  chromaticAbEnabled  = false;
+    bool  filmGrainEnabled    = false;
+    bool  lensDistortEnabled  = false;
+    float vignetteStrength    = 0.22f;
+    float filmGrainStrength   = 0.03f;
+    float chromaticStrength   = 0.0025f;
+    float lensDistortStrength = 0.04f;
+
+    uint32_t packBitmask() const {
+        uint32_t m = 0;
+        if (bloomEnabled)       m |= (1u << 0);
+        if (vignetteEnabled)    m |= (1u << 1);
+        if (chromaticAbEnabled) m |= (1u << 2);
+        if (filmGrainEnabled)   m |= (1u << 3);
+        if (lensDistortEnabled) m |= (1u << 4);
+        return m;
+    }
+};
+
 struct alignas(16) SceneUBO {
     Vec4 camPos_fov;          // xyz = pos, w = tanHalfFov
     Vec4 camRight_aspect;     // xyz = right (with roll), w = aspect
@@ -242,12 +301,13 @@ struct alignas(16) SceneUBO {
     Vec4 extraParams;         // x = dt, y = targetLum, z = lutSize (0 if disabled), w = unused
     Vec4 fogParams;           // x = density, y = anisotropy, z = steps (8..16), w = intensity
     Vec4 decalGrassParams;    // x = decalCount, y = decalOpacity, z = windStrength, w = grassEnabled
+    Vec4 skyGround_turbidity; // xyz = groundAlbedo, w = turbidity
+    Vec4 skyExtra;            // x = skyMode (0=procedural, 1=hdri), y = postMask, z = vignetteStr, w = filmGrainStr
 };
 
-static_assert(sizeof(GpuObject) == 64, "GpuObject must be 64 bytes");
-static_assert(sizeof(GpuMaterial) == 64, "GpuMaterial must be 64 bytes");
+static_assert(sizeof(GpuObject) == 80, "GpuObject must be 80 bytes");
+static_assert(sizeof(GpuMaterial) == 80, "GpuMaterial must be 80 bytes");
 static_assert(sizeof(GpuLight) == 64, "GpuLight must be 64 bytes");
-static_assert(sizeof(GpuProbe) == 96, "GpuProbe must be 96 bytes");
-static_assert(sizeof(SceneUBO) == 400, "SceneUBO must be 400 bytes");
+static_assert(sizeof(SceneUBO) == 432, "SceneUBO must be 432 bytes");
 
 } // namespace aether
