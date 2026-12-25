@@ -27,6 +27,9 @@ window.__veroStudioEvent = function(eventName, payload) {
   } else if (eventName === "play_state") {
     studio.playState = (data && data.state) || "Stopped";
     updatePlayButtons();
+  } else if (eventName === "gizmo_mode") {
+    const op = (data && typeof data.op === "number") ? data.op : 0;
+    document.querySelectorAll("[data-gizmo]").forEach(b => b.classList.toggle("active", +b.dataset.gizmo === op));
   } else if (eventName === "fly_speed") {
     if (data && typeof data.speed === "number") {
       const sl = document.getElementById("vp-speed");
@@ -119,45 +122,101 @@ function updatePlayButtons() {
   if (playBtn) {
     playBtn.classList.toggle("play-active", studio.playState === "Playing");
     playBtn.classList.toggle("primary", studio.playState !== "Playing");
-    playBtn.textContent = studio.playState === "Playing" ? "Playing" : "Play";
+    playBtn.title = studio.playState === "Playing" ? "Playing (Esc to Stop)" : "Play (Esc to Stop)";
   }
 }
 
+const _collapsedNodes = new Set();
+
+function entityIconSvg(e) {
+  const nm = (e.name || "").toLowerCase();
+  if (nm.includes("worldenvironment") || nm.includes("env")) {
+    return `<span class="hier-ico ico-env" title="Environment"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>`;
+  }
+  if (nm.includes("player")) {
+    return `<span class="hier-ico ico-player" title="Player"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>`;
+  }
+  if (e.hasLight || nm.includes("light") || nm.includes("lamp")) {
+    return `<span class="hier-ico ico-light" title="Light"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.2" y1="4.2" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.8" y2="19.8"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span>`;
+  }
+  if (e.hasCamera) {
+    return `<span class="hier-ico ico-cam" title="Camera"><svg viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>`;
+  }
+  if (e.hasRigidBody && e.motionType === "dynamic") {
+    return `<span class="hier-ico ico-phys" title="Dynamic Physics"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></span>`;
+  }
+  if (e.hasMesh && e.primitive === "sphere") {
+    return `<span class="hier-ico" title="Sphere"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/></svg></span>`;
+  }
+  if (e.hasMesh) {
+    return `<span class="hier-ico" title="Mesh"><svg viewBox="0 0 24 24"><path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3Z"/><path d="M12 12L20 7.5M12 12L4 7.5M12 12V21"/></svg></span>`;
+  }
+  return `<span class="hier-ico" title="Node"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></span>`;
+}
+
 function renderHierarchy() {
-  const list = document.getElementById("hierarchy-list");
-  const cnt = document.getElementById("entity-count");
+  const list = document.getElementById("hier-list");
+  const count = document.getElementById("ent-count");
   if (!list) return;
-  const q = studio.hierarchyFilter.toLowerCase();
-  const filtered = studio.entities.filter(e => !q || (e.name || "").toLowerCase().includes(q));
-  if (cnt) cnt.textContent = String(studio.entities.length);
+  const q = studio.hierFilter.trim().toLowerCase();
+  if (count) count.textContent = String(studio.entities.length);
+
+  const byUid = new Map();
+  studio.entities.forEach(e => { if (e.uid) byUid.set(e.uid, e); });
+  const childrenMap = new Map();
+  const roots = [];
+  studio.entities.forEach(e => {
+    const pUid = (e.parentUid && byUid.has(e.parentUid)) ? e.parentUid : "";
+    if (!pUid) roots.push(e);
+    else {
+      if (!childrenMap.has(pUid)) childrenMap.set(pUid, []);
+      childrenMap.get(pUid).push(e);
+    }
+  });
+
+  const rows = [];
+  if (q) {
+    studio.entities.filter(e => (e.name || "").toLowerCase().includes(q)).forEach(e => rows.push({ e, depth: 0, hasKids: false }));
+  } else {
+    const walk = (node, depth) => {
+      const kids = (node.uid && childrenMap.get(node.uid)) || [];
+      rows.push({ e: node, depth, hasKids: kids.length > 0 });
+      if (kids.length > 0 && !_collapsedNodes.has(node.uid)) {
+        kids.forEach(k => walk(k, depth + 1));
+      }
+    };
+    roots.forEach(r => walk(r, 0));
+  }
+
   list.innerHTML = "";
-
-  filtered.forEach(e => {
+  rows.forEach(({ e, depth, hasKids }) => {
     const row = document.createElement("div");
-    row.className = "ent-row" + (e.id === studio.selectedId ? " selected" : "");
-    let tag = "ENT";
-    if (e.hasCamera) tag = "CAM";
-    else if (e.hasLight) tag = "LGT";
-    else if (e.hasMesh) tag = "MSH";
-    else if (e.hasCollider) tag = "COL";
+    row.className = "hier-item" + (e.id === studio.selectedId ? " selected" : "") + (!e.active ? " inactive" : "");
+    row.style.paddingLeft = `${6 + depth * 14}px`;
+    const collapsed = hasKids && _collapsedNodes.has(e.uid);
+    const chev = hasKids ? `<span class="hier-chevron">${collapsed ? "▸" : "▾"}</span>` : `<span class="hier-chevron"></span>`;
+    const eye = e.active
+      ? `<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+      : `<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+    row.innerHTML = `${chev}${entityIconSvg(e)}<span class="hier-name">${esc(e.name)}</span><span class="hier-eye" title="Toggle Visibility">${eye}</span>`;
 
-    row.innerHTML = `
-      <span class="ent-tag">${tag}</span>
-      <span class="ent-name">${esc(e.name)}</span>
-      <button class="ent-vis" title="Toggle visibility">${e.active ? "ON" : "OFF"}</button>
-    `;
-    row.onclick = (ev) => {
-      if (ev.target.classList.contains("ent-vis")) return;
+    if (hasKids) {
+      row.querySelector(".hier-chevron").onclick = (ev) => {
+        ev.stopPropagation();
+        if (_collapsedNodes.has(e.uid)) _collapsedNodes.delete(e.uid);
+        else _collapsedNodes.add(e.uid);
+        renderHierarchy();
+      };
+    }
+    row.onclick = () => {
       studio.selectedId = e.id;
       rpc("select_entity", { id: e.id });
       renderHierarchy();
       renderInspector();
     };
-    row.ondblclick = () => {
-      studio.selectedId = e.id;
-      rpc("focus_entity", { id: e.id });
-    };
-    row.querySelector(".ent-vis").onclick = async () => {
+    row.ondblclick = () => rpc("focus_entity", { id: e.id });
+    row.querySelector(".hier-eye").onclick = async (ev) => {
+      ev.stopPropagation();
       await rpc("update_entity", { id: e.id, active: !e.active });
       await refreshState();
     };
@@ -558,7 +617,34 @@ function renderContentBrowser() {
         <div class="asset-name">${esc(a.name)}</div>
         <div class="asset-sub">${esc(a.role || "Material")}</div>
       `;
-      card.title = "Click to apply material to selected entity";
+      card.title = "Drag onto any 3D object (live preview) or click to apply";
+      card.onmousedown = (ev) => {
+        if (ev.button !== 0) return;
+        const sx = ev.clientX, sy = ev.clientY;
+        let started = false;
+        const ghost = document.getElementById("drag-ghost");
+        const onMove = (me) => {
+          if (!started && Math.hypot(me.clientX - sx, me.clientY - sy) > 6) {
+            started = true;
+            rpc("begin_material_drag", { uri: a.uri });
+            if (ghost) {
+              ghost.innerHTML = `<span class="drag-ghost-dot" style="background:${col}"></span><span>${esc(a.name)}</span>`;
+              ghost.classList.remove("hidden");
+            }
+          }
+          if (started && ghost) {
+            ghost.style.left = (me.clientX + 14) + "px";
+            ghost.style.top = (me.clientY + 14) + "px";
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          if (ghost) ghost.classList.add("hidden");
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
       card.onclick = async () => {
         if (!studio.selectedId) {
           showToast("Select an entity first to apply material");
@@ -573,12 +659,21 @@ function renderContentBrowser() {
         }
       };
     } else if (a.type === "vprefab") {
+      const nm = (a.name || "").toLowerCase();
+      let pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M24 8L9 16.5V33.5L24 42L39 33.5V16.5L24 8Z" fill="rgba(255,159,67,0.18)" stroke="#ff9f43"/><path d="M24 24L39 16.5M24 24L9 16.5M24 24V42" stroke="#ff9f43"/></svg>`;
+      if (nm.includes("door")) {
+        pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke-width="1.6"><rect x="11" y="6" width="26" height="36" rx="2" fill="rgba(120,130,145,0.18)" stroke="#9aa4b2"/><rect x="16" y="10" width="16" height="31" rx="1" fill="rgba(240,140,50,0.32)" stroke="#f08c32"/><circle cx="29" cy="26" r="1.8" fill="#f08c32"/></svg>`;
+      } else if (nm.includes("window")) {
+        pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke-width="1.6"><rect x="7" y="10" width="34" height="28" rx="2" fill="rgba(120,130,145,0.2)" stroke="#9aa4b2"/><rect x="11" y="14" width="26" height="20" fill="rgba(90,180,255,0.26)" stroke="#5ab4ff"/><line x1="15" y1="30" x2="27" y2="18" stroke="rgba(255,255,255,0.45)"/></svg>`;
+      } else if (nm.includes("lamp")) {
+        pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke-width="1.6"><rect x="7" y="18" width="34" height="10" rx="2" fill="rgba(255,245,210,0.85)" stroke="#fff4d2"/><path d="M12 28L6 40H42L36 28" fill="rgba(255,245,210,0.14)" stroke="none"/></svg>`;
+      } else if (nm.includes("pillar")) {
+        pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke-width="1.6"><rect x="17" y="7" width="14" height="34" rx="3" fill="rgba(130,140,155,0.28)" stroke="#a3b1c2"/><ellipse cx="24" cy="9" rx="7" ry="2.5" fill="rgba(255,255,255,0.15)" stroke="#a3b1c2"/></svg>`;
+      } else if (nm.includes("wall")) {
+        pSvg = `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke-width="1.6"><rect x="6" y="10" width="36" height="28" rx="2" fill="rgba(180,190,205,0.2)" stroke="#b4becd"/><rect x="18" y="18" width="12" height="20" fill="#121418" stroke="#b4becd"/></svg>`;
+      }
       card.innerHTML = `
-        <div class="prefab-thumb">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3Z" fill="currentColor" fill-opacity="0.12"/>
-            <path d="M12 12L20 7.5M12 12L4 7.5M12 12V21"/>
-          </svg>
+        <div class="prefab-thumb">${pSvg}
           <span class="asset-sub">${a.childCount || 1} part${(a.childCount || 1) > 1 ? "s" : ""}</span>
         </div>
         <div class="asset-name">${esc(a.name)}</div>
@@ -776,6 +871,13 @@ function initStudio() {
     rpc("set_fly_speed", { speed: v });
   };
   document.getElementById("btn-reset-cam").onclick = () => rpc("reset_camera");
+  document.querySelectorAll("[data-gizmo]").forEach(btn => {
+    btn.onclick = () => {
+      const op = +btn.dataset.gizmo;
+      document.querySelectorAll("[data-gizmo]").forEach(b => b.classList.toggle("active", +b.dataset.gizmo === op));
+      rpc("set_gizmo_op", { op });
+    };
+  });
 
   // Right panel tabs
   document.querySelectorAll("[data-right]").forEach(btn => {

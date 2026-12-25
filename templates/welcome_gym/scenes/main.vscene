@@ -1,19 +1,28 @@
 {
   "format": "vero-vscene",
-  "version": "0.6.1",
-  "name": "Welcome Gym",
-  "gameMode": "FirstPerson",
+  "version": "0.6.2",
+  "name": "WelcomeGym_Hangar",
   "environment": "scenes/default.venv",
+  "camera": {
+    "position": [
+      0.0,
+      2.4,
+      17.5
+    ],
+    "yaw": 3.14159265,
+    "pitch": -0.06,
+    "fovDeg": 74.0
+  },
   "entities": [
     {
-      "id": "ent_world_env",
+      "id": "world_env",
       "name": "WorldEnvironment",
-      "parent": "",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
             0,
-            8,
+            0,
             0
           ],
           "rotation": [
@@ -29,36 +38,33 @@
         },
         "WorldEnvironment": {
           "isActive": true,
-          "venvPath": "scenes/default.venv",
           "skyMode": "hdri",
           "hdriPath": "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
-          "skyRotation": 0.45,
-          "skyIntensity": 1.2,
-          "sunElevation": 38.0,
-          "sunAzimuth": 135.0,
-          "sunIntensity": 4.2,
+          "hdriExposure": 0.78,
+          "sunElevationDeg": 34.0,
+          "sunAzimuthDeg": 135.0,
+          "sunIntensity": 2.2,
           "tonemapper": 0,
-          "autoExposure": true,
-          "rainIntensity": 0.0,
-          "wetness": 0.0
+          "exposure": 0.72,
+          "autoExposure": false
         }
       }
     },
     {
-      "id": "ent_player_start",
-      "name": "PlayerStart_Atrium",
-      "parent": "",
+      "id": "player_start",
+      "name": "PlayerStart_Hangar",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            0,
-            0.25,
-            4.5
+            0.0,
+            0.1,
+            16.0
           ],
           "rotation": [
-            0,
-            180,
-            0
+            0.0,
+            180.0,
+            0.0
           ],
           "scale": [
             1,
@@ -67,18 +73,14 @@
           ]
         },
         "PlayerStart": {
-          "tag": "default",
           "isPrimary": true
-        },
-        "Script": {
-          "js": "scripts/gym_manager.js"
         }
       }
     },
     {
-      "id": "ent_floor",
-      "name": "GymFloor_40x40",
-      "parent": "",
+      "id": "hangar_floor",
+      "name": "Hangar_Floor",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
@@ -92,36 +94,37 @@
             0
           ],
           "scale": [
-            40,
+            16.0,
             0.5,
-            40
+            44.0
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_dark.vmat"
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
         },
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            20,
+            8.0,
             0.25,
-            20
+            22.0
           ]
         }
       }
     },
     {
-      "id": "ent_atrium_pedestal",
-      "name": "Atrium_Pedestal",
-      "parent": "",
+      "id": "walkway_strip",
+      "name": "Corridor_Walkway",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
             0,
-            0.45,
+            0.01,
             0
           ],
           "rotation": [
@@ -130,47 +133,257 @@
             0
           ],
           "scale": [
-            1.2,
-            0.9,
-            1.2
+            4.2,
+            0.04,
+            42.0
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_slate.vmat"
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "wall_left",
+      "name": "Hangar_Wall_Left",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -8.2,
+            3.75,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.4,
+            7.5,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "worldUV": true
         },
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.6,
-            0.45,
-            0.6
+            0.2,
+            3.75,
+            22.0
           ]
         }
       }
     },
     {
-      "id": "ent_atrium_grab_cube",
-      "name": "Atrium_GrabCube",
-      "parent": "",
-      "prefab": "engine://prefabs/crate_physics.vprefab",
+      "id": "wall_right",
+      "name": "Hangar_Wall_Right",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            0,
-            1.35,
+            8.2,
+            3.75,
             0
           ],
           "rotation": [
             0,
-            20,
+            0,
             0
           ],
           "scale": [
-            0.7,
-            0.7,
+            0.4,
+            7.5,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.2,
+            3.75,
+            22.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "wall_back",
+      "name": "Hangar_Wall_Back",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.75,
+            22.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            16.8,
+            7.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            8.4,
+            3.75,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "id": "wall_far",
+      "name": "Hangar_Wall_Far",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.75,
+            -22.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            16.8,
+            7.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            8.4,
+            3.75,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "id": "roof_left",
+      "name": "Hangar_Roof_Left",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -5.4,
+            7.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            5.6,
+            0.4,
+            44.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "roof_right",
+      "name": "Hangar_Roof_Right",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.4,
+            7.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            5.6,
+            0.4,
+            44.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "rib_l_0",
+      "name": "Frame_Pillar_L_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.5,
+            3.75,
+            16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
             0.7
           ]
         },
@@ -178,120 +391,948 @@
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 8.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.35,
-            0.35,
-            0.35
-          ]
-        },
-        "BuoyancyComponent": {
-          "buoyancyScale": 1.35,
-          "linearDrag": 2.4,
-          "flowDrag": 1.8
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
         }
       }
     },
     {
-      "id": "ent_atrium_door",
-      "name": "Atrium_DoorHinged",
-      "parent": "",
-      "prefab": "engine://prefabs/door_hinged.vprefab",
+      "id": "rib_r_0",
+      "name": "Frame_Pillar_R_1",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            6.0,
-            1.2,
-            0
+            7.5,
+            3.75,
+            16.0
           ],
           "rotation": [
             0,
-            90,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "beam_0",
+      "name": "Frame_Beam_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.15,
+            16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            15.8,
+            0.55,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "led_0",
+      "name": "Frame_LightStrip_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            6.82,
+            16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.08,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_emissive.vmat",
+          "albedo": [
+            1.0,
+            0.96,
+            0.9
+          ],
+          "emissive": [
+            1.0,
+            0.95,
+            0.88
+          ],
+          "emissiveStrength": 3.5,
+          "worldUV": false
+        }
+      }
+    },
+    {
+      "id": "rib_l_1",
+      "name": "Frame_Pillar_L_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.5,
+            3.75,
+            8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "rib_r_1",
+      "name": "Frame_Pillar_R_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            3.75,
+            8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "beam_1",
+      "name": "Frame_Beam_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.15,
+            8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            15.8,
+            0.55,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "led_1",
+      "name": "Frame_LightStrip_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            6.82,
+            8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.08,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_emissive.vmat",
+          "albedo": [
+            1.0,
+            0.96,
+            0.9
+          ],
+          "emissive": [
+            1.0,
+            0.95,
+            0.88
+          ],
+          "emissiveStrength": 3.5,
+          "worldUV": false
+        }
+      }
+    },
+    {
+      "id": "rib_l_2",
+      "name": "Frame_Pillar_L_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.5,
+            3.75,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "rib_r_2",
+      "name": "Frame_Pillar_R_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            3.75,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "beam_2",
+      "name": "Frame_Beam_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.15,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            15.8,
+            0.55,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "led_2",
+      "name": "Frame_LightStrip_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            6.82,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.08,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_emissive.vmat",
+          "albedo": [
+            1.0,
+            0.96,
+            0.9
+          ],
+          "emissive": [
+            1.0,
+            0.95,
+            0.88
+          ],
+          "emissiveStrength": 3.5,
+          "worldUV": false
+        }
+      }
+    },
+    {
+      "id": "rib_l_3",
+      "name": "Frame_Pillar_L_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.5,
+            3.75,
+            -8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "rib_r_3",
+      "name": "Frame_Pillar_R_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            3.75,
+            -8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "beam_3",
+      "name": "Frame_Beam_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.15,
+            -8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            15.8,
+            0.55,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "led_3",
+      "name": "Frame_LightStrip_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            6.82,
+            -8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.08,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_emissive.vmat",
+          "albedo": [
+            1.0,
+            0.96,
+            0.9
+          ],
+          "emissive": [
+            1.0,
+            0.95,
+            0.88
+          ],
+          "emissiveStrength": 3.5,
+          "worldUV": false
+        }
+      }
+    },
+    {
+      "id": "rib_l_4",
+      "name": "Frame_Pillar_L_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.5,
+            3.75,
+            -16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "rib_r_4",
+      "name": "Frame_Pillar_R_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            3.75,
+            -16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            7.5,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "beam_4",
+      "name": "Frame_Beam_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.15,
+            -16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            15.8,
+            0.55,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "led_4",
+      "name": "Frame_LightStrip_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            6.82,
+            -16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.08,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_emissive.vmat",
+          "albedo": [
+            1.0,
+            0.96,
+            0.9
+          ],
+          "emissive": [
+            1.0,
+            0.95,
+            0.88
+          ],
+          "emissiveStrength": 3.5,
+          "worldUV": false
+        }
+      }
+    },
+    {
+      "id": "bay1_plinth_l",
+      "name": "Bay1_Physics_Pedestal",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.8,
+            0.45,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.4,
+            0.9,
+            2.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.2,
+            0.45,
+            1.2
+          ]
+        }
+      }
+    },
+    {
+      "id": "bay1_frame_l",
+      "name": "Bay1_Frame_Backboard",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -7.85,
+            2.6,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.15,
+            2.4,
+            4.2
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay1_cube_1",
+      "name": "Physics_Cube_Orange",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.8,
+            1.45,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.75,
+            0.75,
+            0.75
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat",
+          "worldUV": true
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 8.0
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.375,
+            0.375,
+            0.375
+          ]
+        }
+      }
+    },
+    {
+      "id": "bay1_cube_2",
+      "name": "Physics_Cube_Blue",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.8,
+            2.25,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.6,
+            0.6,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat",
+          "worldUV": true
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 5.0
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.3,
+            0.3,
+            0.3
+          ]
+        }
+      }
+    },
+    {
+      "id": "bay1_frame_r",
+      "name": "Bay1_Door_Frame_Top",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            4.8,
+            3.05,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3.2,
+            0.3,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay1_post_r1",
+      "name": "Bay1_Door_Post_L",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            3.35,
+            1.5,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.3,
+            3.0,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay1_post_r2",
+      "name": "Bay1_Door_Post_R",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            6.25,
+            1.5,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.3,
+            3.0,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay1_door",
+      "name": "Bay1_Hinged_Door",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            4.8,
+            1.45,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
             0
           ],
           "scale": [
             1.3,
-            2.4,
-            0.24
+            2.7,
+            0.1
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.65,
-            1.2,
-            0.12
-          ]
+          "path": "engine://dev_materials/vero_grid_orange.vmat",
+          "worldUV": true
         },
         "Script": {
-          "js": "engine://scripts/door_hinged.js"
+          "jsPath": "engine://scripts/door_hinged.js"
         }
       }
     },
     {
-      "id": "ent_atrium_window",
-      "name": "Atrium_WindowGlass",
-      "parent": "",
-      "prefab": "engine://prefabs/window_glass.vprefab",
+      "id": "bay2_frame_l",
+      "name": "Bay2_Showcase_Frame_L",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            -6.0,
-            1.6,
-            0
-          ],
-          "rotation": [
-            0,
-            90,
-            0
-          ],
-          "scale": [
-            2.2,
-            1.5,
-            0.08
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box",
-          "tlasMask": 2
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_glass.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            1.1,
-            0.75,
-            0.04
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_phys_cloth",
-      "name": "Zone2_ClothBanner",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            3.4,
-            -6.0
+            -7.85,
+            2.5,
+            2.9
           ],
           "rotation": [
             0,
@@ -299,336 +1340,30 @@
             0
           ],
           "scale": [
-            2.4,
-            1.8,
-            0.05
-          ]
-        },
-        "ClothXPBD": {
-          "widthVerts": 14,
-          "heightVerts": 10,
-          "pinTopEdge": true,
-          "breakTension": 0.0
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_blue.vmat"
-        }
-      }
-    },
-    {
-      "id": "ent_phys_rope_strong",
-      "name": "Zone2_RopeStrong",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -10.0,
-            3.8,
-            -8.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
-        },
-        "RopeXPBD": {
-          "segments": 14,
-          "length": 3.0,
-          "radius": 0.035,
-          "substeps": 6,
-          "pinStart": true,
-          "pinEnd": false,
-          "endOffset": [
-            0,
-            -3.0,
-            0
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_phys_rope_tear",
-      "name": "Zone2_RopeTearable",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -14.0,
-            3.8,
-            -8.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
-        },
-        "RopeXPBD": {
-          "segments": 14,
-          "length": 3.0,
-          "radius": 0.03,
-          "substeps": 6,
-          "pinStart": true,
-          "pinEnd": false,
-          "endOffset": [
-            0,
-            -3.0,
-            0
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_phys_reset_btn",
-      "name": "Zone2_ResetButton",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -9.5,
-            1.1,
-            -5.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.35,
-            0.35,
-            0.2
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "Script": {
-          "js": "scripts/world_button.js"
-        }
-      }
-    },
-    {
-      "id": "ent_water_pool",
-      "name": "Zone3_FluidPool",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            12.0,
-            0.5,
-            -8.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            10.0,
-            1.2,
-            6.0
-          ]
-        },
-        "FluidVolume": {
-          "extents": [
-            10.0,
-            1.2,
-            6.0
-          ],
-          "resolution": 256,
-          "viscosity": 0.06,
-          "damping": 0.992,
-          "vorticity": 2.0,
-          "flowDir": [
-            0.45,
-            0.0
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_water_pillar",
-      "name": "Zone3_ObstaclePillar",
-      "parent": "",
-      "prefab": "engine://prefabs/pillar.vprefab",
-      "components": {
-        "Transform": {
-          "position": [
-            12.0,
-            1.5,
-            -8.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.7,
-            3.0,
-            0.7
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "cylinder"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_slate.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.35,
-            1.5,
-            0.35
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_water_buoy_1",
-      "name": "Zone3_FloatingCrate_1",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            10.2,
-            1.2,
-            -7.4
-          ],
-          "rotation": [
-            0,
-            12,
-            0
-          ],
-          "scale": [
-            0.8,
-            0.8,
-            0.8
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 10.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.4,
-            0.4,
-            0.4
-          ]
-        },
-        "BuoyancyComponent": {
-          "buoyancyScale": 1.45,
-          "linearDrag": 2.4,
-          "flowDrag": 2.1
-        }
-      }
-    },
-    {
-      "id": "ent_weather_canopy",
-      "name": "Zone4_DryCanopyRoof",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            0,
-            3.8,
-            -13.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            7.0,
-            0.3,
-            5.0
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_light.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            3.5,
             0.15,
-            2.5
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_weather_btn_rain",
-      "name": "Zone4_ToggleRainButton",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -2.2,
-            1.1,
-            -11.2
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.35,
-            0.35,
-            0.2
+            2.4,
+            4.8
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_blue.vmat"
-        },
-        "Script": {
-          "js": "scripts/world_button.js"
+          "path": "engine://dev_materials/vero_grid_blue.vmat",
+          "worldUV": true
         }
       }
     },
     {
-      "id": "ent_weather_btn_daynight",
-      "name": "Zone4_ToggleDayNightButton",
-      "parent": "",
+      "id": "bay2_frame_r",
+      "name": "Bay2_Showcase_Frame_R",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            2.2,
-            1.1,
-            -11.2
+            7.85,
+            2.5,
+            2.9
           ],
           "rotation": [
             0,
@@ -636,41 +1371,441 @@
             0
           ],
           "scale": [
-            0.35,
-            0.35,
-            0.2
+            0.15,
+            2.4,
+            4.8
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_green.vmat"
-        },
-        "Script": {
-          "js": "scripts/world_button.js"
+          "path": "engine://dev_materials/vero_grid_green.vmat",
+          "worldUV": true
         }
       }
     },
     {
-      "id": "ent_weather_car",
-      "name": "Zone4_ArcadeVehicle",
-      "parent": "",
+      "id": "mat_chrome_ped",
+      "name": "PBR_Sphere_Chrome_Pedestal",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            0,
-            0.6,
-            -16.5
+            -5.0,
+            0.5,
+            4.0
           ],
           "rotation": [
             0,
-            90,
+            0,
             0
           ],
           "scale": [
-            1.8,
-            0.9,
+            1.1,
+            1.0,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.55,
+            0.5,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "mat_chrome",
+      "name": "PBR_Sphere_Chrome",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -5.0,
+            1.55,
+            4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            0.55,
+            0.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            0.92,
+            0.93,
+            0.95
+          ],
+          "roughness": 0.05,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "mat_copper_ped",
+      "name": "PBR_Sphere_Copper_Pedestal",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -5.0,
+            0.5,
+            1.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.1,
+            1.0,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.55,
+            0.5,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "mat_copper",
+      "name": "PBR_Sphere_Copper",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -5.0,
+            1.55,
+            1.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            0.55,
+            0.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            0.88,
+            0.52,
+            0.36
+          ],
+          "roughness": 0.18,
+          "metallic": 0.95
+        }
+      }
+    },
+    {
+      "id": "mat_ceramic_ped",
+      "name": "PBR_Sphere_Ceramic_Pedestal",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            0.5,
+            4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.1,
+            1.0,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.55,
+            0.5,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "mat_ceramic",
+      "name": "PBR_Sphere_Ceramic",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            1.55,
+            4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            0.55,
+            0.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            0.16,
+            0.44,
+            0.82
+          ],
+          "roughness": 0.14,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "mat_emissive_ped",
+      "name": "PBR_Sphere_Emissive_Pedestal",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            0.5,
+            1.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.1,
+            1.0,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.55,
+            0.5,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "mat_emissive",
+      "name": "PBR_Sphere_Emissive",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            1.55,
+            1.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            0.55,
+            0.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "sphere"
+        },
+        "Material": {
+          "albedo": [
+            1.0,
+            0.65,
+            0.25
+          ],
+          "roughness": 0.25,
+          "metallic": 0.0,
+          "emissive": [
+            1.0,
+            0.55,
+            0.18
+          ],
+          "emissiveStrength": 4.2
+        }
+      }
+    },
+    {
+      "id": "bay3_console",
+      "name": "Bay3_Weather_Console",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.8,
+            0.55,
+            -4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.4,
+            1.1,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay3_btn",
+      "name": "Bay3_Rain_Button",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -4.8,
+            1.18,
+            -4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.45,
+            0.16,
+            0.45
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_green.vmat",
+          "worldUV": true
+        },
+        "Script": {
+          "jsPath": "scripts/world_button.js"
+        }
+      }
+    },
+    {
+      "id": "bay3_glass_f",
+      "name": "Bay3_Glass_Frame",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            2.0,
+            -4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.25,
+            3.2,
+            4.2
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "id": "bay3_glass_p",
+      "name": "Bay3_Glass_Pane",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            5.0,
+            2.0,
+            -4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.08,
+            2.8,
             3.8
           ]
         },
@@ -678,94 +1813,21 @@
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_blue.vmat"
-        },
-        "Vehicle": {
-          "wheelRadius": 0.38,
-          "maxTorque": 420.0
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "worldUV": true
         }
       }
     },
     {
-      "id": "ent_audio_source",
-      "name": "Zone5_SteamAudioBeacon",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            11.5,
-            1.4,
-            7.5
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.4,
-            0.4,
-            0.4
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_emissive.vmat"
-        },
-        "AudioSource": {
-          "clip": "procedural_tone.wav",
-          "volume": 0.9,
-          "loop": true
-        }
-      }
-    },
-    {
-      "id": "ent_zone6_csg_wall",
-      "name": "Zone6_CSG_Wall",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            1.75,
-            9.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
-        },
-        "CSG": {
-          "shape": "CSGBox",
-          "operation": "Union",
-          "size": [
-            5.0,
-            3.5,
-            0.4
-          ],
-          "useCollision": true,
-          "material": "engine://dev_materials/vero_grid_light.vmat"
-        }
-      }
-    },
-    {
-      "id": "ent_zone6_csg_cut",
-      "name": "Zone6_CSG_DoorCutout",
-      "parent": "ent_zone6_csg_wall",
+      "id": "bay4_deck",
+      "name": "Bay4_Observation_Deck",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
             0.0,
-            -0.55,
-            0.0
+            2.2,
+            -16.5
           ],
           "rotation": [
             0,
@@ -773,34 +1835,77 @@
             0
           ],
           "scale": [
-            1,
-            1,
-            1
+            12.0,
+            0.35,
+            6.5
           ]
         },
-        "CSG": {
-          "shape": "CSGBox",
-          "operation": "Subtraction",
-          "size": [
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            6.0,
+            0.175,
+            3.25
+          ]
+        }
+      }
+    },
+    {
+      "id": "bay4_ramp",
+      "name": "Bay4_Access_Ramp",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -3.6,
+            1.1,
+            -10.5
+          ],
+          "rotation": [
+            20.5,
+            0,
+            0
+          ],
+          "scale": [
+            2.8,
+            0.25,
+            6.2
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat",
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
             1.4,
-            2.4,
-            0.7
-          ],
-          "useCollision": false
+            0.125,
+            3.1
+          ]
         }
       }
     },
     {
-      "id": "ent_zone6_neon",
-      "name": "Zone6_NeonAlcovePanel",
-      "parent": "",
-      "prefab": "engine://prefabs/lamp_panel.vprefab",
+      "id": "bay4_banner",
+      "name": "Bay4_Hero_Backdrop",
+      "active": true,
       "components": {
         "Transform": {
           "position": [
-            -14.0,
-            2.2,
-            13.5
+            0.0,
+            4.4,
+            -21.8
           ],
           "rotation": [
             0,
@@ -808,426 +1913,17 @@
             0
           ],
           "scale": [
-            2.2,
-            0.8,
-            0.12
+            8.4,
+            2.8,
+            0.2
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_emissive.vmat"
-        },
-        "Light": {
-          "type": "area",
-          "color": [
-            0.95,
-            0.98,
-            1.0
-          ],
-          "intensity": 16.0,
-          "radius": 1.2
-        }
-      }
-    },
-    {
-      "id": "ent_tower_cube_0",
-      "name": "Zone2_TowerCube_1",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            0.45,
-            -4.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 6.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.425,
-            0.425,
-            0.425
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_tower_cube_1",
-      "name": "Zone2_TowerCube_2",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            1.31,
-            -4.0
-          ],
-          "rotation": [
-            0,
-            6,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 6.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.425,
-            0.425,
-            0.425
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_tower_cube_2",
-      "name": "Zone2_TowerCube_3",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            2.17,
-            -4.0
-          ],
-          "rotation": [
-            0,
-            12,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 6.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.425,
-            0.425,
-            0.425
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_tower_cube_3",
-      "name": "Zone2_TowerCube_4",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -12.0,
-            3.0300000000000002,
-            -4.0
-          ],
-          "rotation": [
-            0,
-            18,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
-        },
-        "RigidBody": {
-          "motionType": "dynamic",
-          "mass": 6.0,
-          "useJolt": true
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.425,
-            0.425,
-            0.425
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_0",
-      "name": "Zone6_Sphere_R0",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -8.0,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r0",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 0.0,
-          "metallic": 1.0,
-          "ior": 1.45
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_1",
-      "name": "Zone6_Sphere_R20",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -9.3,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r1",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 0.2,
-          "metallic": 0.0,
-          "ior": 1.45
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_2",
-      "name": "Zone6_Sphere_R40",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -10.6,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r2",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 0.4,
-          "metallic": 0.0,
-          "ior": 1.45
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_3",
-      "name": "Zone6_Sphere_R60",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -11.9,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r3",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 0.6,
-          "metallic": 0.0,
-          "ior": 1.45
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_4",
-      "name": "Zone6_Sphere_R80",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -13.2,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r4",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 0.8,
-          "metallic": 0.0,
-          "ior": 1.45
-        }
-      }
-    },
-    {
-      "id": "ent_mat_sphere_5",
-      "name": "Zone6_Sphere_R100",
-      "parent": "",
-      "components": {
-        "Transform": {
-          "position": [
-            -14.5,
-            1.0,
-            12.0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.85,
-            0.85,
-            0.85
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "sphere"
-        },
-        "Material": {
-          "name": "mat_r5",
-          "albedo": [
-            0.92,
-            0.92,
-            0.92
-          ],
-          "roughness": 1.0,
-          "metallic": 0.0,
-          "ior": 1.45
+          "path": "engine://dev_materials/vero_grid_blue.vmat",
+          "worldUV": true
         }
       }
     }

@@ -44,6 +44,9 @@ struct StudioRpcContext {
     std::function<void()> onUndo;
     std::function<void()> onRedo;
     std::function<void(const std::string&)> onOpenScene;
+    std::function<void(const std::string&)> onBeginMaterialDrag;
+    std::function<void(int)> onSetGizmoOp; // 0=Translate, 1=Rotate, 2=Scale
+    int* gizmoOp = nullptr;
 };
 
 inline aether::Json studioVec3Json(const aether::Vec3& v) {
@@ -252,7 +255,7 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
             }
         }
 
-        // 2. Engine .vprefab prefabs
+        // 2. Engine .vprefab prefabs (with part metadata for crisp visual model previews)
         auto prefDir = engAssets / "prefabs";
         if (std::filesystem::exists(prefDir, ec)) {
             for (const auto& it : std::filesystem::directory_iterator(prefDir, ec)) {
@@ -263,14 +266,42 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
                 item["name"] = it.path().stem().string();
                 item["uri"] = "engine://prefabs/" + fname;
                 int childCount = 1;
+                Json parts = Json::array();
                 Json pj;
                 std::string perr;
                 if (aether::parseJson(studioReadTextFile(it.path()), pj, perr)) {
+                    if (auto* nm = pj.get("name")) item["name"] = nm->asStr(item["name"].asStr());
                     if (auto* ents = pj.get("entities"); ents && ents->type == Json::Array) {
                         childCount = std::max(1, int(ents->aval.size()));
+                        for (const auto& pe : ents->aval) {
+                            Json part = Json::object();
+                            std::string prim = "box";
+                            std::string matp;
+                            Json sc = studioVec3Json({1.0f, 1.0f, 1.0f});
+                            if (auto* comp = pe.get("components")) {
+                                if (auto* tr = comp->get("Transform")) {
+                                    if (auto* s = tr->get("scale")) sc = *s;
+                                }
+                                if (auto* mr = comp->get("MeshRenderer")) {
+                                    if (auto* pr = mr->get("primitive")) prim = pr->asStr("box");
+                                }
+                                if (auto* csg = comp->get("CSG")) {
+                                    if (auto* sh = csg->get("shape")) prim = sh->asStr("box");
+                                    if (auto* mt = csg->get("material")) matp = mt->asStr("");
+                                }
+                                if (auto* mt = comp->get("Material")) {
+                                    if (auto* mp = mt->get("path")) matp = mp->asStr("");
+                                }
+                            }
+                            part["prim"] = prim;
+                            part["scale"] = sc;
+                            part["mat"] = matp;
+                            parts.push(part);
+                        }
                     }
                 }
                 item["childCount"] = double(childCount);
+                item["parts"] = parts;
                 arr.push(item);
             }
         }
@@ -317,11 +348,8 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
         uint32_t id = params.get("id") ? uint32_t(params.get("id")->asNum(0)) : (ctx.selectedEntityId ? *ctx.selectedEntityId : 0u);
         if (ctx.ecs && ctx.player && ctx.scene) {
             if (auto* ent = ctx.ecs->findById(id)) {
-                aether::Vec3 fwd{
-                    std::cos(ctx.player->pitch) * std::sin(ctx.player->yaw),
-                    std::sin(ctx.player->pitch),
-                    std::cos(ctx.player->pitch) * std::cos(ctx.player->yaw)
-                };
+                aether::Vec3 r, u, fwd;
+                ctx.scene->camera.getBasis(r, u, fwd);
                 float dist = std::max(3.5f, std::max({ent->transform.scale.x, ent->transform.scale.y, ent->transform.scale.z}) * 2.5f);
                 ctx.player->feetPos = ent->transform.position - fwd * dist - aether::Vec3{0.0f, 1.65f, 0.0f};
                 std::lock_guard<std::mutex> lk(ctx.scene->mtx);
@@ -568,6 +596,18 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
             ctx.scene->camera.yaw = ctx.player->yaw;
             ctx.scene->camera.pitch = ctx.player->pitch;
         }
+        return resp.dump();
+    }
+
+    if (method == "begin_material_drag") {
+        std::string uri = params.get("uri") ? params.get("uri")->asStr("") : "";
+        if (!uri.empty() && ctx.onBeginMaterialDrag) ctx.onBeginMaterialDrag(uri);
+        return resp.dump();
+    }
+
+    if (method == "set_gizmo_op") {
+        int op = params.get("op") ? int(params.get("op")->asNum(0)) : 0;
+        if (ctx.onSetGizmoOp) ctx.onSetGizmoOp(op);
         return resp.dump();
     }
 

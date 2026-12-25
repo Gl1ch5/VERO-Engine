@@ -1,24 +1,25 @@
-// VERO Engine v0.6.1 — Built-in Hinged Door Controller ([E] toggle + Steam Audio occlusion update)
-let isOpen = false;
-let currentAngle = 0.0;
-const targetOpenAngle = 92.0;
+// VERO Engine v0.6.2 — Built-in Hinged Door Controller ([E] toggle + Steam Audio occlusion update)
+var __veroDoorState = __veroDoorState || {};
 
-function onStart() {
-    isOpen = false;
-    currentAngle = 0.0;
+function onStart(entityId) {
+    __veroDoorState[entityId] = { isOpen: false, angle: 0.0, target: 92.0 };
 }
 
-function toggleDoor() {
-    isOpen = !isOpen;
+function toggleDoor(entityId) {
+    var st = __veroDoorState[entityId] || { isOpen: false, angle: 0.0, target: 92.0 };
+    st.isOpen = !st.isOpen;
+    __veroDoorState[entityId] = st;
     if (typeof Audio !== "undefined" && Audio.play) {
-        Audio.play(isOpen ? "door_open" : "door_close");
+        Audio.play(st.isOpen ? "door_open" : "door_close");
     }
 }
 
-function onUpdate(dt) {
+function onUpdate(entityId, dt) {
+    var st = __veroDoorState[entityId] || { isOpen: false, angle: 0.0, target: 92.0 };
     if (typeof Input !== "undefined" && Input.isKeyJustPressed && Input.isKeyJustPressed("E")) {
-        toggleDoor();
+        toggleDoor(entityId);
     }
-    const target = isOpen ? targetOpenAngle : 0.0;
-    currentAngle += (target - currentAngle) * Math.min(1.0, dt * 7.5);
+    var goal = st.isOpen ? st.target : 0.0;
+    st.angle += (goal - st.angle) * Math.min(1.0, dt * 7.5);
+    __veroDoorState[entityId] = st;
 }

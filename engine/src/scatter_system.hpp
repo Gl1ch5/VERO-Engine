@@ -176,8 +176,10 @@ public:
                 instances.push_back(inst);
             }
         }
-        std::cout << "[VERO Scatter] Generated " << instances.size()
-                  << " surface-snapped scatter instances across " << blocks.size() << " block(s).\n";
+        if (!instances.empty()) {
+            std::cout << "[VERO Scatter] Generated " << instances.size()
+                      << " surface-snapped scatter instances across " << blocks.size() << " block(s).\n";
+        }
     }
 };
 

@@ -418,6 +418,38 @@ async function checkLatestRelease() {
   }
 }
 
+function renderMarkdown(md) {
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  let html = "";
+  let inList = false;
+  const fmtInline = (s) => escapeHtml(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      if (inList) { html += "</ul>"; inList = false; }
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += `<h4>${fmtInline(line.slice(4))}</h4>`;
+    } else if (line.startsWith("## ") || line.startsWith("# ")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += `<h3>${fmtInline(line.replace(/^#+\s+/, ""))}</h3>`;
+    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${fmtInline(line.slice(2))}</li>`;
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += `<p>${fmtInline(line)}</p>`;
+    }
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+
 async function loadChangelogs() {
   const list = document.getElementById("changelog-list");
   if (!list) return;
@@ -436,7 +468,7 @@ async function loadChangelogs() {
         <h2>${escapeHtml(rel.title || rel.tag)}</h2>
         <span class="mono-meta">${escapeHtml(rel.tag)} · ${escapeHtml(rel.date || "")}</span>
       </div>
-      <pre class="changelog-body">${escapeHtml(rel.body || "")}</pre>
+      <div class="changelog-md">${renderMarkdown(rel.body || "")}</div>
     `;
     list.appendChild(el);
   });
@@ -459,8 +491,13 @@ function renderModalTemplatePicker() {
       <span class="tpl-option-desc">${escapeHtml(t.description)}</span>
     `;
     card.onclick = () => {
+      const prevTpl = templatesCatalog.find(x => x.id === selectedCreateTemplate);
       selectedCreateTemplate = t.id;
       if (sel) sel.value = t.id;
+      const nameInput = document.getElementById("new-proj-name");
+      if (nameInput && (!nameInput.value.trim() || (prevTpl && nameInput.value.trim() === prevTpl.name))) {
+        nameInput.value = t.name;
+      }
       renderModalTemplatePicker();
     };
     grid.appendChild(card);
@@ -617,13 +654,11 @@ async function initApp() {
     const engineVersion = document.getElementById("new-proj-engine").value || getEffectiveDefaultVersion();
     const tpl = selectedCreateTemplate || "welcome_gym";
 
-    if (!name) {
-      showToast("Please enter a project name");
-      return;
-    }
+    const tplObj = templatesCatalog.find(x => x.id === tpl);
+    const finalName = name || (tplObj ? tplObj.name : tpl);
     btn.disabled = true;
     const res = await callNative("create_project", {
-      name,
+      name: finalName,
       description: desc,
       template: tpl,
       engineVersion,
@@ -637,7 +672,7 @@ async function initApp() {
       modal.hidden = true;
       document.getElementById("new-proj-name").value = "";
       document.getElementById("new-proj-desc").value = "";
-      showToast(`Created ${name} (v${engineVersion})`);
+      showToast(`Created ${finalName} (v${engineVersion})`);
     } else {
       showToast(res.error || "Could not create project");
     }
@@ -659,7 +694,7 @@ async function initApp() {
       slVerbose: document.getElementById("set-sl-verbose").checked,
       extraArgs: document.getElementById("set-extra-args").value.trim()
     };
-    const res = await callNative("save_settings", payload);
+    const res = await saveRenderPrefsUi(); callNative("save_settings", payload);
     if (res.ok) {
       state.repo = payload.repo;
       state.settings = Object.assign({}, state.settings, payload);
@@ -685,7 +720,7 @@ async function initApp() {
       slVerbose: false,
       extraArgs: ""
     };
-    const res = await callNative("save_settings", defaults);
+    const res = await saveRenderPrefsUi(); callNative("save_settings", defaults);
     if (res.ok) {
       state.repo = defaults.repo;
       state.settings = Object.assign({}, state.settings, defaults);
@@ -716,3 +751,24 @@ async function initApp() {
 }
 
 window.addEventListener("DOMContentLoaded", initApp);
+
+
+function loadRenderPrefsUi() {
+  try {
+    const p = JSON.parse(localStorage.getItem("vero_render_prefs") || "{}");
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+    setVal("set-pt-bounces", p.ptBounces ?? 2);
+    setVal("set-pt-spp", p.ptSpp ?? 1);
+    setVal("set-dlss-mode", p.dlssMode ?? 2);
+    setVal("set-tonemapper", p.tonemapper ?? 0);
+  } catch (_) {}
+}
+function saveRenderPrefsUi() {
+  const getVal = (id, def) => { const el = document.getElementById(id); return el ? +el.value : def; };
+  localStorage.setItem("vero_render_prefs", JSON.stringify({
+    ptBounces: getVal("set-pt-bounces", 2),
+    ptSpp: getVal("set-pt-spp", 1),
+    dlssMode: getVal("set-dlss-mode", 2),
+    tonemapper: getVal("set-tonemapper", 0)
+  }));
+}

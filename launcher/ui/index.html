@@ -227,12 +227,49 @@
           </div>
 
           <div class="card">
-            <p class="settings-section-title">Engine Launch Defaults</p>
+            <p class="settings-section-title">Engine Launch &amp; Path Tracing Defaults</p>
             <label class="field">
               <span>Default launch mode</span>
               <select class="field-select" id="set-launch-mode">
                 <option value="studio">VERO Studio (Editor)</option>
                 <option value="play">Standalone Play Mode (--play)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Path Tracing Bounces</span>
+              <select class="field-select" id="set-pt-bounces">
+                <option value="1">1 Bounce (Fastest)</option>
+                <option value="2" selected>2 Bounces (Balanced)</option>
+                <option value="3">3 Bounces (High GI)</option>
+                <option value="4">4 Bounces (Ultra GI)</option>
+                <option value="6">6 Bounces (Reference)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Samples Per Pixel (SPP)</span>
+              <select class="field-select" id="set-pt-spp">
+                <option value="1" selected>1 SPP (Real-Time + DLSS-RR)</option>
+                <option value="2">2 SPP (High Quality)</option>
+                <option value="4">4 SPP (Offline / Archviz)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default DLSS-RR Mode</span>
+              <select class="field-select" id="set-dlss-mode">
+                <option value="0">Performance</option>
+                <option value="1">Balanced</option>
+                <option value="2" selected>Quality</option>
+                <option value="3">DLAA</option>
+                <option value="4">Native (Off)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default Tonemapper</span>
+              <select class="field-select" id="set-tonemapper">
+                <option value="0" selected>AgX Filmic</option>
+                <option value="1">ACES Filmic</option>
+                <option value="2">Khronos PBR Neutral</option>
+                <option value="3">Reinhard</option>
               </select>
             </label>
             <label class="field">

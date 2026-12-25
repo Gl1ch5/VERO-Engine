@@ -139,6 +139,104 @@ static int g_vpPickX = 0;
 static int g_vpPickY = 0;
 static bool g_requestFocusSelected = false;
 static bool g_requestDeleteSelected = false;
+static bool g_matDragActive = false;
+static std::string g_matDragUri;
+static uint32_t g_matDragHoverId = 0;
+static vero::MaterialComponent g_matDragSaved{};
+static bool g_matDragHasSaved = false;
+static bool g_gizmoDragging = false;
+
+static void pushGizmoModeEvent() {
+    if (!g_useWebStudio) return;
+    int m = (g_gizmoOp == ImGuizmo::ROTATE) ? 1 : (g_gizmoOp == ImGuizmo::SCALE ? 2 : 0);
+    g_studioWebView.pushEvent("gizmo_mode", "{\"op\":" + std::to_string(m) + "}");
+}
+
+static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, PlayerController& player) {
+    ImGui_ImplVulkan_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
+
+    if (g_ecsPtr && g_studioState.selectedEntityId != 0 && g_playState != PlayState::Playing) {
+        if (auto* sel = g_ecsPtr->findById(g_studioState.selectedEntityId); sel && sel->active) {
+            float vpW = float(std::max(64u, renderer.displayW));
+            float vpH = float(std::max(64u, renderer.displayH));
+
+            Vec3 rightV, upV, fwd;
+            scene.camera.getBasis(rightV, upV, fwd);
+            Mat4 viewM = Mat4::viewMatrix(scene.camera.position, rightV, upV, fwd);
+            Mat4 projM = Mat4::projMatrix(std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f), vpW / vpH, 0.05f, 300.0f);
+            Mat4 modelM = sel->transform.computeLocalMatrix();
+
+            // 1. Crisp 3D OBB selection wireframe highlight around selected entity
+            ImDrawList* dl = ImGui::GetForegroundDrawList();
+            auto projectPt = [&](const Vec3& wp, ImVec2& out) -> bool {
+                Vec3 rel = wp - scene.camera.position;
+                float z = dot(rel, fwd);
+                if (z < 0.05f) return false;
+                float x = dot(rel, rightV);
+                float y = dot(rel, upV);
+                float tanH = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+                float aspect = vpW / vpH;
+                float sx = (x / (z * tanH * aspect)) * 0.5f + 0.5f;
+                float sy = 0.5f - (y / (z * tanH)) * 0.5f;
+                out = ImVec2(sx * vpW, sy * vpH);
+                return true;
+            };
+            Vec3 hs = sel->transform.scale * 0.505f;
+            auto qRot = [](const vero::Quat& q, const Vec3& v) -> Vec3 {
+                Vec3 u{q.x, q.y, q.z};
+                Vec3 t = cross(u, v) * 2.0f;
+                return v + t * q.w + cross(u, t);
+            };
+            sel->transform.syncQuatFromEuler();
+            ImVec2 pts[8];
+            bool ok[8];
+            const float signs[8][3] = {
+                {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
+                {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
+            };
+            for (int i = 0; i < 8; ++i) {
+                Vec3 lp{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
+                Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, lp);
+                ok[i] = projectPt(wp, pts[i]);
+            }
+            const int edges[12][2] = {
+                {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
+            };
+            ImU32 selCol = IM_COL32(255, 196, 72, 235);
+            for (auto& e : edges) {
+                if (ok[e[0]] && ok[e[1]]) dl->AddLine(pts[e[0]], pts[e[1]], selCol, 2.0f);
+            }
+
+            // 2. Interactive 3D Transform Gizmo (Translate / Rotate / Scale)
+            ImGuizmo::SetOrthographic(false);
+            ImGuizmo::SetDrawlist(dl);
+            ImGuizmo::SetRect(0.0f, 0.0f, vpW, vpH);
+            if (ImGuizmo::Manipulate(viewM.m, projM.m, g_gizmoOp, ImGuizmo::WORLD, modelM.m)) {
+                if (!g_gizmoDragging && g_projPtr) {
+                    g_gizmoDragging = true;
+                    g_undoStack.pushUndo("Gizmo Transform", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                }
+                float t[3], r[3], sc[3];
+                ImGuizmo::DecomposeMatrixToComponents(modelM.m, t, r, sc);
+                sel->transform.position = {t[0], t[1], t[2]};
+                sel->transform.rotationEulerDeg = {r[0], r[1], r[2]};
+                sel->transform.scale = {std::max(0.01f, sc[0]), std::max(0.01f, sc[1]), std::max(0.01f, sc[2])};
+                sel->transform.syncQuatFromEuler();
+                g_ecsPtr->dirty = true;
+                g_ecsPtr->dirtyFlags.transformDirty = true;
+                g_ecsPtr->dirtyFlags.tlasDirty = true;
+            } else if (g_gizmoDragging && !ImGuizmo::IsUsing()) {
+                g_gizmoDragging = false;
+                g_studioWebView.pushEvent("scene_changed", "{}");
+            }
+        }
+    }
+    ImGui::Render();
+    (void)player;
+}
 
 static void syncViewportChildBounds() {
     if (!g_useWebStudio || !g_viewportHwnd || !g_mainHwnd) return;
@@ -200,8 +298,9 @@ static void toggleBorderlessFullscreen(HWND hwnd) {
 }
 
 static LRESULT CALLBACK ViewportWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (g_imguiOpen) {
-        if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
+    if (g_imguiOpen || (g_useWebStudio && g_playState != PlayState::Playing)) {
+        ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp);
+        if (g_imguiOpen) return 1;
     }
     switch (msg) {
         case WM_ERASEBKGND:
@@ -245,6 +344,9 @@ static LRESULT CALLBACK ViewportWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             SetFocus(hwnd);
             if (g_imguiOpen) return 0;
             if (g_playState != PlayState::Playing) {
+                if (g_studioState.selectedEntityId != 0 && ImGuizmo::IsOver()) {
+                    return 0;
+                }
                 g_vpPickPending = true;
                 g_vpPickX = int(short(LOWORD(lp)));
                 g_vpPickY = int(short(HIWORD(lp)));
@@ -267,8 +369,20 @@ static LRESULT CALLBACK ViewportWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             if (wp < 256) g_keys[wp] = true;
             if (wp == VK_F11) { g_toggleImGui = true; return 0; }
             if (g_playState != PlayState::Playing && !g_imguiOpen) {
-                if (wp == 'F' && !g_vpFlyMode) { g_requestFocusSelected = true; return 0; }
-                if (wp == VK_DELETE && !g_vpFlyMode) { g_requestDeleteSelected = true; return 0; }
+                if (!g_vpFlyMode) {
+                    if (wp == VK_SPACE) {
+                        if (g_gizmoOp == ImGuizmo::TRANSLATE) g_gizmoOp = ImGuizmo::ROTATE;
+                        else if (g_gizmoOp == ImGuizmo::ROTATE) g_gizmoOp = ImGuizmo::SCALE;
+                        else g_gizmoOp = ImGuizmo::TRANSLATE;
+                        pushGizmoModeEvent();
+                        return 0;
+                    }
+                    if (wp == 'W') { g_gizmoOp = ImGuizmo::TRANSLATE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'E') { g_gizmoOp = ImGuizmo::ROTATE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'R') { g_gizmoOp = ImGuizmo::SCALE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'F') { g_requestFocusSelected = true; return 0; }
+                    if (wp == VK_DELETE) { g_requestDeleteSelected = true; return 0; }
+                }
                 if (wp == VK_F5) { g_reloadShaders = true; g_hotReloadScripts = true; return 0; }
                 if (wp >= '1' && wp <= '7') { g_setDebugMode = int(wp - '1'); return 0; }
                 return 0;
@@ -672,6 +786,12 @@ int main(int argc, char** argv) {
         else if (a == "--smoke-test") cliSmokeTest = true;
         else if (a == "--smoke-test-headless") cliSmokeTestHeadless = true;
         else if (a == "--benchmark") cliBenchmark = true;
+    }
+    if (HMODULE u32 = GetModuleHandleA("user32.dll")) {
+        using SetDpiCtxFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+        if (auto fn = reinterpret_cast<SetDpiCtxFn>(GetProcAddress(u32, "SetProcessDpiAwarenessContext"))) {
+            fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
     }
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     g_cliPlayMode = cliPlay;
@@ -1091,6 +1211,18 @@ int main(int argc, char** argv) {
         studioRpcCtx.onUndo  = []() { g_requestUndo = true; };
         studioRpcCtx.onRedo  = []() { g_requestRedo = true; };
         studioRpcCtx.onOpenScene = [](const std::string& p) { g_pendingSceneLoad = p; };
+        studioRpcCtx.onBeginMaterialDrag = [](const std::string& uri) {
+            g_matDragActive = true;
+            g_matDragUri = uri;
+            g_matDragHoverId = 0;
+            g_matDragHasSaved = false;
+        };
+        studioRpcCtx.onSetGizmoOp = [](int op) {
+            if (op == 1) g_gizmoOp = ImGuizmo::ROTATE;
+            else if (op == 2) g_gizmoOp = ImGuizmo::SCALE;
+            else g_gizmoOp = ImGuizmo::TRANSLATE;
+            pushGizmoModeEvent();
+        };
 
         std::string engAssetsDir = (exeDir / "assets").string();
         if (!std::filesystem::exists(engAssetsDir)) engAssetsDir = "assets";
@@ -1320,7 +1452,8 @@ int main(int argc, char** argv) {
         if (g_requestFocusSelected) {
             g_requestFocusSelected = false;
             if (auto* ent = ecs.findById(g_studioState.selectedEntityId)) {
-                Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
+                Vec3 r, u, fwd;
+                scene.camera.getBasis(r, u, fwd);
                 float dist = std::max(3.5f, std::max({ent->transform.scale.x, ent->transform.scale.y, ent->transform.scale.z}) * 2.5f);
                 player.feetPos = ent->transform.position - fwd * dist - Vec3{0.0f, 1.65f, 0.0f};
             }
@@ -1356,19 +1489,95 @@ int main(int argc, char** argv) {
             player.addMouseDelta(g_mouseDX, g_mouseDY);
         }
 
-        // Camera & Movement: Editor RMB+WASD Free-Fly vs Play Mode PlayerController
+        // Live Drag-and-Drop Material Hover Preview & Drop Commit across WebView2 -> Native Viewport
+        if (g_matDragActive && g_useWebStudio && g_playState != PlayState::Playing) {
+            auto restorePreview = [&]() {
+                if (g_matDragHasSaved && g_matDragHoverId != 0) {
+                    if (auto* prev = ecs.findById(g_matDragHoverId)) {
+                        prev->material = g_matDragSaved;
+                        ecs.dirty = true;
+                        ecs.dirtyFlags.materialDirty = true;
+                    }
+                }
+                g_matDragHoverId = 0;
+                g_matDragHasSaved = false;
+            };
+            bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            POINT pt{};
+            GetCursorPos(&pt);
+            ScreenToClient(g_viewportHwnd, &pt);
+            RECT vrc{};
+            GetClientRect(g_viewportHwnd, &vrc);
+            bool inVp = (pt.x >= 0 && pt.y >= 0 && pt.x < vrc.right && pt.y < vrc.bottom);
+            uint32_t hitId = 0;
+            if (inVp) {
+                SetCursor(LoadCursorA(nullptr, IDC_HAND));
+                float vw = float(std::max(1L, vrc.right - vrc.left));
+                float vh = float(std::max(1L, vrc.bottom - vrc.top));
+                float ndcX = (2.0f * (float(pt.x) + 0.5f) / vw) - 1.0f;
+                float ndcY = 1.0f - (2.0f * (float(pt.y) + 0.5f) / vh);
+                Vec3 r, u, f;
+                float tanHalf = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+                scene.camera.getBasis(r, u, f);
+                Vec3 rayDir = normalize(f + r * (ndcX * (vw / vh) * tanHalf) + u * (ndcY * tanHalf));
+                hitId = projectSys.raycastEntity(ecs, scene.camera.position, rayDir);
+            }
+            if (lmbDown) {
+                if (hitId != g_matDragHoverId) {
+                    restorePreview();
+                    if (hitId != 0) {
+                        if (auto* ent = ecs.findById(hitId)) {
+                            g_matDragHoverId = hitId;
+                            g_matDragSaved = ent->material;
+                            g_matDragHasSaved = true;
+                            ent->material.enabled = true;
+                            ent->material.materialPath = g_matDragUri;
+                            ecs.dirty = true;
+                            ecs.dirtyFlags.materialDirty = true;
+                        }
+                    }
+                }
+            } else {
+                // Mouse released: commit if hovering an entity, otherwise restore
+                if (g_matDragHoverId != 0 && g_matDragHasSaved) {
+                    uint32_t targetId = g_matDragHoverId;
+                    restorePreview();
+                    g_undoStack.pushUndo("Drop Material", projectSys.serializeVSceneString(ecs));
+                    if (auto* ent = ecs.findById(targetId)) {
+                        ent->material.enabled = true;
+                        ent->material.materialPath = g_matDragUri;
+                        ecs.dirty = true;
+                        ecs.dirtyFlags.materialDirty = true;
+                        g_studioState.selectedEntityId = targetId;
+                        g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(targetId) + "}");
+                        g_studioWebView.pushEvent("scene_changed", "{}");
+                    }
+                } else {
+                    restorePreview();
+                }
+                g_matDragActive = false;
+                g_matDragUri.clear();
+            }
+        }
+
+        // Camera & Movement: Editor RMB+WASD Free-Fly (exact camera basis!) vs Play Mode PlayerController
         if (g_useWebStudio && g_playState != PlayState::Playing && !g_imguiOpen) {
+            {
+                std::lock_guard<std::mutex> lk(scene.mtx);
+                scene.camera.yaw = player.yaw;
+                scene.camera.pitch = player.pitch;
+            }
             if (g_vpFlyMode) {
-                Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
-                Vec3 rightV = normalize(cross(fwd, Vec3{0.0f, 1.0f, 0.0f}));
-                Vec3 upV{0.0f, 1.0f, 0.0f};
+                Vec3 rightV, camUp, fwd;
+                scene.camera.getBasis(rightV, camUp, fwd);
+                Vec3 worldUp{0.0f, 1.0f, 0.0f};
                 Vec3 move{0.0f, 0.0f, 0.0f};
                 if (g_keys['W']) move = move + fwd;
                 if (g_keys['S']) move = move - fwd;
                 if (g_keys['D']) move = move + rightV;
                 if (g_keys['A']) move = move - rightV;
-                if (g_keys['E'] || g_keys[VK_SPACE]) move = move + upV;
-                if (g_keys['Q'] || g_keys[VK_CONTROL]) move = move - upV;
+                if (g_keys['E'] || g_keys[VK_SPACE]) move = move + worldUp;
+                if (g_keys['Q'] || g_keys[VK_CONTROL]) move = move - worldUp;
                 float mlen = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z);
                 if (mlen > 1e-4f) {
                     float spd = g_editorFlySpeed * (g_keys[VK_SHIFT] ? 2.5f : 1.0f);
@@ -1395,10 +1604,14 @@ int main(int argc, char** argv) {
             player.update(dt, pin, scene);
         }
 
-        // Build ImGui draw data ONLY when menu is open (0 FPS overhead when closed!)
-        bool drawImGuiThisFrame = (g_imguiOpen && renderer.imguiInitialized);
-        if (drawImGuiThisFrame) {
+        // Build ImGui draw data: full fallback ImGui (F11) OR transparent 3D Selection + Gizmo overlay in Web Studio
+        bool drawImGuiThisFrame = false;
+        if (g_imguiOpen && renderer.imguiInitialized) {
+            drawImGuiThisFrame = true;
             drawAetherImGui(renderer, scene, player, hwnd, smoothFps, smoothMs);
+        } else if (g_useWebStudio && g_playState != PlayState::Playing && g_studioState.selectedEntityId != 0 && renderer.imguiInitialized) {
+            drawImGuiThisFrame = true;
+            drawStudioGizmoOverlay(renderer, scene, player);
         }
 
         // Process editor toolbar / shortcut actions (Play, Pause, Stop, Save, Undo, Redo)

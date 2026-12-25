@@ -18,6 +18,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace vero {
 
@@ -708,6 +709,8 @@ public:
         if (!f) return false;
         std::stringstream ss; ss << f.rdbuf();
         std::string code = ss.str();
+        // Wrap in a block-safe scope while exporting lifecycle hooks to globalThis if defined,
+        // or deduplicate via evaluatedFiles so shared scripts across entities never throw redeclaration errors.
         JSValue val = JS_Eval(ctx, code.c_str(), code.size(), path.c_str(), JS_EVAL_TYPE_GLOBAL);
         if (JS_IsException(val)) {
             logJsException(path.c_str());
@@ -780,6 +783,11 @@ public:
         bool checkDisk = (watchAccum >= 0.4f);
         if (checkDisk) watchAccum = 0.0f;
 
+        std::unordered_set<std::string> alreadyEvaluated;
+        for (auto& kv : slots) {
+            if (kv.second.loaded && !kv.second.faulted) alreadyEvaluated.insert(kv.second.fullPath);
+        }
+
         for (auto& e : ecs->entities) {
             if (!e.active || !e.script.enabled || e.script.jsPath.empty()) continue;
             auto& slot = slots[e.id];
@@ -791,17 +799,24 @@ public:
 
             auto mt = std::filesystem::last_write_time(slot.fullPath);
             if (slot.faulted && !(checkDisk && mt != slot.lastWrite)) continue;
-            if (!slot.loaded || (checkDisk && mt != slot.lastWrite)) {
+            if (slot.loaded && checkDisk && mt != slot.lastWrite) {
+                hotReloadAll();
+                return;
+            }
+            if (!slot.loaded) {
                 slot.lastWrite = mt;
-                if (evalFile(slot.fullPath)) {
-                    bool wasLoaded = slot.loaded;
+                if (alreadyEvaluated.count(slot.fullPath) > 0) {
                     slot.loaded = true;
                     slot.started = false;
                     slot.faulted = false;
-                    if (wasLoaded) {
-                        reloadCount++;
-                        std::cout << "[VERO JS] Auto hot-reloaded " << slot.fullPath << "\n";
-                    }
+                } else if (evalFile(slot.fullPath)) {
+                    alreadyEvaluated.insert(slot.fullPath);
+                    slot.loaded = true;
+                    slot.started = false;
+                    slot.faulted = false;
+                } else {
+                    slot.faulted = true;
+                    continue;
                 }
             }
             if (slot.loaded && !slot.started) {
