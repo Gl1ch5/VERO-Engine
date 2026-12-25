@@ -4,13 +4,13 @@
   "name": "Street Lamp",
   "entities": [
     {
-      "id": "lamp_pole",
-      "name": "Lamp_Pole",
+      "id": "base",
+      "name": "Lamp_Pedestal",
       "components": {
         "Transform": {
           "position": [
             0,
-            2.2,
+            0.25,
             0
           ],
           "rotation": [
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            0.16,
-            4.4,
-            0.16
+            0.18,
+            0.25,
+            0.18
           ]
         },
         "MeshRenderer": {
@@ -33,21 +33,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.08,
-            2.2,
-            0.08
+            0.18,
+            0.25,
+            0.18
           ]
         }
       }
     },
     {
-      "id": "lamp_arm",
-      "name": "Lamp_Arm",
+      "id": "pole",
+      "name": "Lamp_Pole",
       "components": {
         "Transform": {
           "position": [
-            0.45,
-            4.35,
+            0,
+            2.3,
             0
           ],
           "rotation": [
@@ -56,9 +56,83 @@
             0
           ],
           "scale": [
-            1.0,
-            0.1,
-            0.12
+            0.075,
+            2.15,
+            0.075
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.075,
+            2.15,
+            0.075
+          ]
+        }
+      }
+    },
+    {
+      "id": "arm",
+      "name": "Lamp_Arm",
+      "components": {
+        "Transform": {
+          "position": [
+            0.52,
+            4.42,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.56,
+            0.055,
+            0.065
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.56,
+            0.055,
+            0.065
+          ]
+        }
+      }
+    },
+    {
+      "id": "hood",
+      "name": "Lamp_Housing",
+      "components": {
+        "Transform": {
+          "position": [
+            1.02,
+            4.4,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.24,
+            0.06,
+            0.14
           ]
         },
         "MeshRenderer": {
@@ -70,22 +144,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.5,
-            0.05,
-            0.06
+            0.24,
+            0.06,
+            0.14
           ]
         }
-      },
-      "parent": "lamp_pole"
+      }
     },
     {
-      "id": "lamp_head",
-      "name": "Lamp_Head",
+      "id": "lens",
+      "name": "Lamp_Emitter",
       "components": {
         "Transform": {
           "position": [
-            0.85,
-            4.24,
+            1.02,
+            4.32,
             0
           ],
           "rotation": [
@@ -94,9 +167,9 @@
             0
           ],
           "scale": [
-            0.42,
-            0.09,
-            0.24
+            0.19,
+            0.025,
+            0.11
           ]
         },
         "MeshRenderer": {
@@ -105,26 +178,16 @@
         "Material": {
           "path": "engine://dev_materials/emissive_fx/light_panel_warm.vmat"
         },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.21,
-            0.045,
-            0.12
-          ]
-        },
         "Light": {
-          "type": "point",
           "color": [
             1.0,
-            0.92,
-            0.78
+            0.93,
+            0.8
           ],
-          "intensity": 14.0,
-          "radius": 0.35
+          "intensity": 16.0,
+          "radius": 0.3
         }
-      },
-      "parent": "lamp_pole"
+      }
     }
   ]
 }

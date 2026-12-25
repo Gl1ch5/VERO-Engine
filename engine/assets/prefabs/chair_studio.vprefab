@@ -4,8 +4,8 @@
   "name": "Studio Chair",
   "entities": [
     {
-      "id": "chair_seat",
-      "name": "Chair_Seat",
+      "id": "seat",
+      "name": "Seat_Cushion",
       "components": {
         "Transform": {
           "position": [
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            0.52,
-            0.06,
-            0.5
+            0.25,
+            0.03,
+            0.24
           ]
         },
         "MeshRenderer": {
@@ -33,21 +33,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.26,
+            0.25,
             0.03,
-            0.25
+            0.24
           ]
         }
       }
     },
     {
-      "id": "chair_back",
-      "name": "Chair_Back",
+      "id": "back",
+      "name": "Backrest",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.76,
+            0.72,
             -0.22
           ],
           "rotation": [
@@ -56,9 +56,9 @@
             0
           ],
           "scale": [
-            0.52,
-            0.54,
-            0.06
+            0.24,
+            0.14,
+            0.025
           ]
         },
         "MeshRenderer": {
@@ -70,23 +70,22 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.26,
-            0.27,
-            0.03
+            0.24,
+            0.14,
+            0.025
           ]
         }
-      },
-      "parent": "chair_seat"
+      }
     },
     {
-      "id": "cleg_1",
-      "name": "Leg_1",
+      "id": "post_l",
+      "name": "Back_Post_L",
       "components": {
         "Transform": {
           "position": [
-            -0.22,
-            0.22,
-            -0.2
+            -0.2,
+            0.62,
+            -0.22
           ],
           "rotation": [
             0,
@@ -94,9 +93,9 @@
             0
           ],
           "scale": [
-            0.05,
-            0.44,
-            0.05
+            0.02,
+            0.18,
+            0.02
           ]
         },
         "MeshRenderer": {
@@ -108,23 +107,22 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.025,
-            0.22,
-            0.025
+            0.02,
+            0.18,
+            0.02
           ]
         }
-      },
-      "parent": "chair_seat"
+      }
     },
     {
-      "id": "cleg_2",
-      "name": "Leg_2",
+      "id": "post_r",
+      "name": "Back_Post_R",
       "components": {
         "Transform": {
           "position": [
-            0.22,
-            0.22,
-            -0.2
+            0.2,
+            0.62,
+            -0.22
           ],
           "rotation": [
             0,
@@ -132,9 +130,9 @@
             0
           ],
           "scale": [
-            0.05,
-            0.44,
-            0.05
+            0.02,
+            0.18,
+            0.02
           ]
         },
         "MeshRenderer": {
@@ -146,21 +144,20 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.025,
-            0.22,
-            0.025
+            0.02,
+            0.18,
+            0.02
           ]
         }
-      },
-      "parent": "chair_seat"
+      }
     },
     {
-      "id": "cleg_3",
-      "name": "Leg_3",
+      "id": "leg_fl",
+      "name": "Leg_FL",
       "components": {
         "Transform": {
           "position": [
-            -0.22,
+            -0.21,
             0.22,
             0.2
           ],
@@ -170,9 +167,9 @@
             0
           ],
           "scale": [
-            0.05,
-            0.44,
-            0.05
+            0.022,
+            0.22,
+            0.022
           ]
         },
         "MeshRenderer": {
@@ -184,21 +181,20 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.025,
+            0.022,
             0.22,
-            0.025
+            0.022
           ]
         }
-      },
-      "parent": "chair_seat"
+      }
     },
     {
-      "id": "cleg_4",
-      "name": "Leg_4",
+      "id": "leg_fr",
+      "name": "Leg_FR",
       "components": {
         "Transform": {
           "position": [
-            0.22,
+            0.21,
             0.22,
             0.2
           ],
@@ -208,9 +204,9 @@
             0
           ],
           "scale": [
-            0.05,
-            0.44,
-            0.05
+            0.022,
+            0.22,
+            0.022
           ]
         },
         "MeshRenderer": {
@@ -222,13 +218,86 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.025,
+            0.022,
             0.22,
-            0.025
+            0.022
           ]
         }
-      },
-      "parent": "chair_seat"
+      }
+    },
+    {
+      "id": "leg_bl",
+      "name": "Leg_BL",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.21,
+            0.22,
+            -0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.022,
+            0.22,
+            0.022
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.022,
+            0.22,
+            0.022
+          ]
+        }
+      }
+    },
+    {
+      "id": "leg_br",
+      "name": "Leg_BR",
+      "components": {
+        "Transform": {
+          "position": [
+            0.21,
+            0.22,
+            -0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.022,
+            0.22,
+            0.022
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.022,
+            0.22,
+            0.022
+          ]
+        }
+      }
     }
   ]
 }

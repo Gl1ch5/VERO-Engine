@@ -116,6 +116,9 @@ public:
                 uidMap[origId] = newUid;
                 Entity& child = ecs.createEntity(childName, newUid);
                 ECSWorld::applyJsonToEntity(child, pe);
+                if (child.material.enabled && !child.material.materialPath.empty()) {
+                    applyVMatToMaterial(child.material.materialPath, child.material);
+                }
                 std::string origParent = pe.get("parent") ? pe.get("parent")->asStr("") : "";
                 pendingParents.push_back({child.id, origParent});
             }
@@ -128,12 +131,17 @@ public:
                     }
                 }
             }
+            ecs.updateHierarchyTransforms();
             return ecs.findByUid(rootUidFinal);
         }
         Entity& single = ecs.createEntity(rootName.empty() ? "Prefab" : rootName, rootUid);
         ECSWorld::applyJsonToEntity(single, pfJson);
+        if (single.material.enabled && !single.material.materialPath.empty()) {
+            applyVMatToMaterial(single.material.materialPath, single.material);
+        }
         single.prefabPath = prefabUri;
         if (overrides) ECSWorld::applyJsonToEntity(single, *overrides);
+        ecs.updateHierarchyTransforms();
         return &single;
     }
     mutable std::unordered_map<std::string, bool> ecsOwnedObjects;
@@ -260,6 +268,150 @@ public:
         m.normalTex = vmat.normalTex;
         m.roughnessTex = vmat.roughnessTex;
         return true;
+    }
+
+    struct ProjectAddonInfo {
+        std::string id;
+        std::string name;
+        std::string version;
+        std::string description;
+        std::string category;
+        std::string entryScript;
+        bool builtIn = false;
+        bool enabled = true;
+        bool embedded = false;
+    };
+
+    std::vector<ProjectAddonInfo> listProjectAddons() const {
+        std::vector<ProjectAddonInfo> list = {
+            {"vehicle_arcade",  "Arcade Vehicle Physics", "0.6.2", "Suspension, wheel raycasts, drift & engine torque solver for drivable vehicles", "Physics", "addons/vehicle_arcade/vehicle.js", true, false, false},
+            {"fluid_sim",       "Fluid & Water Simulation", "0.6.2", "Shallow-water heightfield, buoyancy & path-traced ripples/caustics", "Simulation", "addons/fluid_sim/water.js", true, true, false},
+            {"physics_grabber", "Physics Grabber (HL2)",  "0.6.2", "Spring-damped carry, rotate & throw for Jolt dynamic bodies [E / LMB]", "Gameplay", "addons/physics_grabber/grabber.js", true, true, false},
+            {"weather",         "Dynamic Weather & Rain", "0.6.2", "Volumetric rain, wind gusts, wetness & dynamic cloud cover", "Environment", "addons/weather/weather.js", true, true, false},
+            {"steam_audio",     "Spatial 3D Audio",       "0.6.2", "HRTF binaural audio occlusion & material-based reverb", "Audio", "addons/steam_audio/audio.js", true, true, false},
+            {"csg",             "CSG Level Modeler",      "0.6.2", "Boolean Union/Subtract/Intersect brushes & static mesh baking", "Editor", "addons/csg/csg.js", true, true, false},
+        };
+        if (project.rootDir.empty()) return list;
+        std::error_code ec;
+        auto addonsDir = std::filesystem::path(project.rootDir) / "addons";
+        auto manifestPath = addonsDir / "manifest.json";
+
+        // Load saved enable/embed states from <project>/addons/manifest.json
+        std::unordered_map<std::string, std::pair<bool, bool>> stateMap;
+        aether::JsonValue mj;
+        std::string merr;
+        if (std::filesystem::exists(manifestPath, ec) && readJsonFile(manifestPath.string(), mj, merr)) {
+            if (auto* arr = mj.get("addons"); arr && arr->isArr()) {
+                for (const auto& a : arr->aval) {
+                    std::string aid = a.get("id") ? a.get("id")->asStr("") : "";
+                    if (!aid.empty()) {
+                        stateMap[aid] = {
+                            a.get("enabled") ? a.get("enabled")->asBool(true) : true,
+                            a.get("embedded") ? a.get("embedded")->asBool(false) : false
+                        };
+                    }
+                }
+            }
+        }
+        for (auto& item : list) {
+            if (auto it = stateMap.find(item.id); it != stateMap.end()) {
+                item.enabled = it->second.first;
+                item.embedded = it->second.second;
+            }
+            if (std::filesystem::exists(addonsDir / item.id / "addon.json", ec)) {
+                item.embedded = true;
+            }
+        }
+        // Discover custom project-embedded addons under <project>/addons/*/addon.json
+        if (std::filesystem::exists(addonsDir, ec)) {
+            for (const auto& dirIt : std::filesystem::directory_iterator(addonsDir, ec)) {
+                if (!dirIt.is_directory()) continue;
+                auto ajPath = dirIt.path() / "addon.json";
+                if (!std::filesystem::exists(ajPath, ec)) continue;
+                aether::JsonValue aj;
+                std::string aerr;
+                if (!readJsonFile(ajPath.string(), aj, aerr)) continue;
+                std::string aid = aj.get("id") ? aj.get("id")->asStr(dirIt.path().filename().string()) : dirIt.path().filename().string();
+                bool exists = false;
+                for (auto& existing : list) {
+                    if (existing.id == aid) { existing.embedded = true; exists = true; break; }
+                }
+                if (!exists) {
+                    ProjectAddonInfo custom{};
+                    custom.id = aid;
+                    custom.name = aj.get("name") ? aj.get("name")->asStr(aid) : aid;
+                    custom.version = aj.get("version") ? aj.get("version")->asStr("1.0.0") : "1.0.0";
+                    custom.description = aj.get("description") ? aj.get("description")->asStr("Custom embedded project addon") : "Custom embedded project addon";
+                    custom.category = aj.get("category") ? aj.get("category")->asStr("Custom") : "Custom";
+                    custom.entryScript = aj.get("entryScript") ? aj.get("entryScript")->asStr("") : "";
+                    custom.builtIn = false;
+                    custom.embedded = true;
+                    custom.enabled = stateMap.count(aid) ? stateMap[aid].first : (aj.get("enabled") ? aj.get("enabled")->asBool(true) : true);
+                    list.push_back(custom);
+                }
+            }
+        }
+        return list;
+    }
+
+    bool saveAddonsManifest(const std::vector<ProjectAddonInfo>& list) const {
+        if (project.rootDir.empty()) return false;
+        std::error_code ec;
+        auto addonsDir = std::filesystem::path(project.rootDir) / "addons";
+        std::filesystem::create_directories(addonsDir, ec);
+        std::ofstream ofs(addonsDir / "manifest.json", std::ios::binary);
+        if (!ofs) return false;
+        ofs << "{\n  \"format\": \"vero.addons.manifest\",\n  \"version\": \"0.6.2\",\n  \"addons\": [\n";
+        for (size_t i = 0; i < list.size(); ++i) {
+            const auto& a = list[i];
+            ofs << "    {\"id\": \"" << a.id << "\", \"enabled\": " << (a.enabled ? "true" : "false")
+                << ", \"embedded\": " << (a.embedded ? "true" : "false") << "}"
+                << (i + 1 < list.size() ? "," : "") << "\n";
+        }
+        ofs << "  ]\n}\n";
+        return true;
+    }
+
+    bool embedOrCreateAddon(const std::string& id, const std::string& name, const std::string& desc,
+                            const std::string& category) const {
+        if (project.rootDir.empty() || id.empty()) return false;
+        std::error_code ec;
+        auto dir = std::filesystem::path(project.rootDir) / "addons" / id;
+        std::filesystem::create_directories(dir, ec);
+        std::string entryRel = "addons/" + id + "/index.js";
+        auto ajPath = dir / "addon.json";
+        {
+            std::ofstream ofs(ajPath, std::ios::binary);
+            if (!ofs) return false;
+            ofs << "{\n"
+                << "  \"format\": \"vero.addon\",\n"
+                << "  \"id\": \"" << id << "\",\n"
+                << "  \"name\": \"" << (name.empty() ? id : name) << "\",\n"
+                << "  \"version\": \"1.0.0\",\n"
+                << "  \"category\": \"" << (category.empty() ? "Custom" : category) << "\",\n"
+                << "  \"description\": \"" << desc << "\",\n"
+                << "  \"entryScript\": \"" << entryRel << "\",\n"
+                << "  \"portable\": true,\n"
+                << "  \"enabled\": true\n"
+                << "}\n";
+        }
+        auto jsPath = dir / "index.js";
+        if (!std::filesystem::exists(jsPath, ec)) {
+            std::ofstream jfs(jsPath, std::ios::binary);
+            jfs << "// VERO Portable Project Addon: " << (name.empty() ? id : name) << "\n"
+                << "// Self-contained inside <project>/addons/" << id << "/ for zero-config project migration.\n"
+                << "function onAddonInit() {\n"
+                << "  VERO.log('[Addon:" << id << "] Initialized inside project');\n"
+                << "}\n"
+                << "function onAddonUpdate(dt) {\n"
+                << "  // Add custom physics, vehicle, AI or gameplay logic here\n"
+                << "}\n";
+        }
+        auto list = listProjectAddons();
+        for (auto& a : list) {
+            if (a.id == id) { a.enabled = true; a.embedded = true; }
+        }
+        return saveAddonsManifest(list);
     }
 
     bool loadVEnv(const std::string& relPath, aether::Scene& scene, std::string& err) const {
@@ -643,6 +795,8 @@ public:
                             std::abs(md.metallic - e.material.metallic) > 1e-4f ||
                             diff3(md.emissive, e.material.emissive) ||
                             std::abs(md.emissiveIntensity - e.material.emissiveStrength) > 1e-4f ||
+                            std::abs(md.transmission - e.material.transmission) > 1e-4f ||
+                            std::abs(md.ior - e.material.ior) > 1e-4f ||
                             md.worldUV != e.material.worldUV ||
                             std::abs(md.uvScaleX - e.material.uvScaleX) > 1e-4f ||
                             std::abs(md.uvScaleY - e.material.uvScaleY) > 1e-4f) {

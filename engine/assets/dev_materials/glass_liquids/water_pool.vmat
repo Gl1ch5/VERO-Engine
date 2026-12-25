@@ -3,21 +3,22 @@
   "version": "0.6.2",
   "name": "Water Pool",
   "folder": "Glass & Liquids",
-  "role": "Clear Refractive Pool Water",
+  "role": "Path-Traced Pool Water (Ripples + Caustics)",
+  "detail": "water",
   "albedo": [
-    0.62,
-    0.92,
-    0.98
+    0.55,
+    0.9,
+    0.96
   ],
-  "roughness": 0.02,
+  "roughness": 0.01,
   "metallic": 0.0,
   "ior": 1.333,
-  "transmission": 0.94,
+  "transmission": 2.0,
   "tlasMask": 2,
   "emissive": [
-    0,
-    0,
-    0
+    0.0,
+    0.0,
+    0.0
   ],
   "emissiveStrength": 0.0,
   "worldUV": true,

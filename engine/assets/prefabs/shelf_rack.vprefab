@@ -4,8 +4,8 @@
   "name": "Industrial Rack",
   "entities": [
     {
-      "id": "rack_b",
-      "name": "Rack_Base",
+      "id": "sh0",
+      "name": "Shelf_Bottom",
       "components": {
         "Transform": {
           "position": [
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            2.0,
-            0.08,
-            0.65
+            0.98,
+            0.03,
+            0.32
           ]
         },
         "MeshRenderer": {
@@ -33,21 +33,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            1.0,
-            0.04,
-            0.325
+            0.98,
+            0.03,
+            0.32
           ]
         }
       }
     },
     {
-      "id": "rack_m1",
-      "name": "Shelf_1",
+      "id": "sh1",
+      "name": "Shelf_Mid1",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.75,
+            0.76,
             0
           ],
           "rotation": [
@@ -56,9 +56,9 @@
             0
           ],
           "scale": [
-            2.0,
-            0.06,
-            0.65
+            0.98,
+            0.025,
+            0.32
           ]
         },
         "MeshRenderer": {
@@ -70,22 +70,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            1.0,
-            0.03,
-            0.325
+            0.98,
+            0.025,
+            0.32
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_m2",
-      "name": "Shelf_2",
+      "id": "sh2",
+      "name": "Shelf_Mid2",
       "components": {
         "Transform": {
           "position": [
             0,
-            1.38,
+            1.4,
             0
           ],
           "rotation": [
@@ -94,9 +93,9 @@
             0
           ],
           "scale": [
-            2.0,
-            0.06,
-            0.65
+            0.98,
+            0.025,
+            0.32
           ]
         },
         "MeshRenderer": {
@@ -108,22 +107,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            1.0,
-            0.03,
-            0.325
+            0.98,
+            0.025,
+            0.32
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_top",
+      "id": "sh3",
       "name": "Shelf_Top",
       "components": {
         "Transform": {
           "position": [
             0,
-            2.02,
+            2.04,
             0
           ],
           "rotation": [
@@ -132,9 +130,9 @@
             0
           ],
           "scale": [
-            2.0,
-            0.06,
-            0.65
+            0.98,
+            0.03,
+            0.32
           ]
         },
         "MeshRenderer": {
@@ -146,23 +144,22 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            1.0,
+            0.98,
             0.03,
-            0.325
+            0.32
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_p1",
+      "id": "p1",
       "name": "Post_FL",
       "components": {
         "Transform": {
           "position": [
             -0.96,
             1.05,
-            -0.29
+            -0.3
           ],
           "rotation": [
             0,
@@ -170,9 +167,9 @@
             0
           ],
           "scale": [
-            0.06,
-            2.1,
-            0.06
+            0.03,
+            1.05,
+            0.03
           ]
         },
         "MeshRenderer": {
@@ -189,18 +186,17 @@
             0.03
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_p2",
+      "id": "p2",
       "name": "Post_FR",
       "components": {
         "Transform": {
           "position": [
             0.96,
             1.05,
-            -0.29
+            -0.3
           ],
           "rotation": [
             0,
@@ -208,9 +204,9 @@
             0
           ],
           "scale": [
-            0.06,
-            2.1,
-            0.06
+            0.03,
+            1.05,
+            0.03
           ]
         },
         "MeshRenderer": {
@@ -227,18 +223,17 @@
             0.03
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_p3",
+      "id": "p3",
       "name": "Post_BL",
       "components": {
         "Transform": {
           "position": [
             -0.96,
             1.05,
-            0.29
+            0.3
           ],
           "rotation": [
             0,
@@ -246,9 +241,9 @@
             0
           ],
           "scale": [
-            0.06,
-            2.1,
-            0.06
+            0.03,
+            1.05,
+            0.03
           ]
         },
         "MeshRenderer": {
@@ -265,18 +260,17 @@
             0.03
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     },
     {
-      "id": "rack_p4",
+      "id": "p4",
       "name": "Post_BR",
       "components": {
         "Transform": {
           "position": [
             0.96,
             1.05,
-            0.29
+            0.3
           ],
           "rotation": [
             0,
@@ -284,9 +278,9 @@
             0
           ],
           "scale": [
-            0.06,
-            2.1,
-            0.06
+            0.03,
+            1.05,
+            0.03
           ]
         },
         "MeshRenderer": {
@@ -303,8 +297,7 @@
             0.03
           ]
         }
-      },
-      "parent": "rack_b"
+      }
     }
   ]
 }

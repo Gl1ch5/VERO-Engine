@@ -1,6 +1,6 @@
 // === 01_state_bridge.js ===
 let state = {
-  launcherVersion: "0.6.2.4",
+  launcherVersion: "0.6.2.5",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   defaultProjectsDir: "",

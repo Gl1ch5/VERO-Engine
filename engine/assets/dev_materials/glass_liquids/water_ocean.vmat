@@ -3,21 +3,22 @@
   "version": "0.6.2",
   "name": "Water Ocean",
   "folder": "Glass & Liquids",
-  "role": "Deep Refractive Ocean Water",
+  "role": "Path-Traced Deep Ocean Water",
+  "detail": "water",
   "albedo": [
-    0.14,
-    0.45,
-    0.62
+    0.12,
+    0.42,
+    0.58
   ],
-  "roughness": 0.05,
+  "roughness": 0.01,
   "metallic": 0.0,
   "ior": 1.333,
-  "transmission": 0.88,
+  "transmission": 2.0,
   "tlasMask": 2,
   "emissive": [
-    0,
-    0,
-    0
+    0.0,
+    0.0,
+    0.0
   ],
   "emissiveStrength": 0.0,
   "worldUV": true,

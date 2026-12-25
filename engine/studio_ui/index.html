@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>VERO Studio</title>
-  <link rel="stylesheet" href="style.css?v=0.6.2.4" />
+  <link rel="stylesheet" href="style.css?v=0.6.2.5" />
 </head>
 <body>
   <div class="studio-shell" id="studio-shell">
@@ -38,8 +38,11 @@
       <!-- Center: Play / Pause / Step / Stop Icon Transport -->
       <div class="tb-group">
         <div class="transport-group">
-          <button class="tb-icon-btn primary" id="btn-play" title="Play Scene (Esc to Stop, F11 Graphics Menu)">
+          <button class="tb-icon-btn primary" id="btn-play" title="Play Scene from PlayerStart (Esc to Stop, E to Grab, LMB to Throw)">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>
+          </button>
+          <button class="tb-icon-btn" id="btn-play-here" title="Play From Current Camera Position (Instant Grab: E = Grab/Drop, LMB = Throw)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5,4 15,12 5,20" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="2.8"/></svg>
           </button>
           <button class="tb-icon-btn" id="btn-pause" title="Pause Simulation">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
@@ -249,10 +252,13 @@
   <div class="settings-backdrop" id="settings-modal" hidden>
     <div class="settings-card">
       <div class="settings-head">
-        <span>Project &amp; Render Settings</span>
+        <div class="settings-tabs">
+          <button class="settings-tab active" data-stab="render">Render &amp; Viewport</button>
+          <button class="settings-tab" data-stab="addons">Addons &amp; Modules</button>
+        </div>
         <button class="tb-icon-btn" id="btn-close-settings" title="Close Settings">&times;</button>
       </div>
-      <div class="settings-body">
+      <div class="settings-body" id="settings-pane-render">
         <div class="settings-col">
           <div class="insp-title">Path Tracing &amp; DLSS</div>
           <div class="prop-row"><span class="prop-label">PT Bounces</span><input class="prop-input" type="number" id="ps-bounces" min="1" max="8" value="2" /></div>
@@ -282,6 +288,24 @@
           <div class="prop-row"><span class="prop-label">Local Gizmo</span><input type="checkbox" id="ps-local" /></div>
         </div>
       </div>
+      <div class="settings-addons" id="settings-pane-addons" hidden>
+        <div class="addons-lead">
+          Enable built-in engine modules or embed self-contained addons directly into <code>&lt;project&gt;/addons/</code> so projects migrate cleanly across machines.
+        </div>
+        <div class="addons-list" id="addons-list"></div>
+        <div class="addon-create">
+          <div class="insp-title">Create Portable Project Addon</div>
+          <div class="addon-form-grid">
+            <input class="prop-input" id="na-id" placeholder="id (e.g. vehicle_physics_pro)" />
+            <input class="prop-input" id="na-name" placeholder="Display Name (e.g. Pro Vehicle Physics)" />
+            <input class="prop-input" id="na-cat" placeholder="Category (e.g. Gameplay / Physics)" />
+            <input class="prop-input" id="na-desc" placeholder="Short description of what this addon provides" />
+          </div>
+          <div class="addon-form-foot">
+            <button class="tb-btn primary" id="btn-create-addon">+ Embed New Addon</button>
+          </div>
+        </div>
+      </div>
       <div class="settings-foot">
         <button class="tb-btn" id="btn-cancel-settings">Cancel</button>
         <button class="tb-btn primary" id="btn-apply-settings">Apply Settings</button>
@@ -301,6 +325,6 @@
 
   <div id="drag-ghost" class="drag-ghost hidden"></div>
   <div id="toast" class="toast" hidden></div>
-  <script src="app.js?v=0.6.2.4"></script>
+  <script src="app.js?v=0.6.2.5"></script>
 </body>
 </html>

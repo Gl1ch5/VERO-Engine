@@ -4,14 +4,14 @@
   "name": "Ramp Platform",
   "entities": [
     {
-      "id": "plat_deck",
-      "name": "Platform_Deck",
+      "id": "deck",
+      "name": "Upper_Deck",
       "components": {
         "Transform": {
           "position": [
             0,
             1.2,
-            2.5
+            1.4
           ],
           "rotation": [
             0,
@@ -19,36 +19,36 @@
             0
           ],
           "scale": [
-            3.2,
-            0.25,
-            3.0
+            1.6,
+            0.12,
+            1.5
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_slate.vmat"
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
         },
         "Collider": {
           "shape": "box",
           "halfExtents": [
             1.6,
-            0.125,
+            0.12,
             1.5
           ]
         }
       }
     },
     {
-      "id": "plat_ramp",
-      "name": "Platform_Ramp",
+      "id": "ramp",
+      "name": "Access_Ramp",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.62,
-            -0.5
+            0.6,
+            -1.55
           ],
           "rotation": [
             -19.5,
@@ -56,37 +56,36 @@
             0
           ],
           "scale": [
-            3.0,
-            0.22,
-            3.6
+            1.48,
+            0.1,
+            1.75
           ]
         },
         "MeshRenderer": {
           "primitive": "box"
         },
         "Material": {
-          "path": "engine://dev_materials/vero_grid_orange.vmat"
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
         },
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            1.5,
-            0.11,
-            1.8
+            1.48,
+            0.1,
+            1.75
           ]
         }
-      },
-      "parent": "plat_deck"
+      }
     },
     {
-      "id": "plat_p1",
-      "name": "Deck_Post_L",
+      "id": "post1",
+      "name": "Support_FL",
       "components": {
         "Transform": {
           "position": [
-            -1.45,
-            0.6,
-            3.8
+            -1.42,
+            0.58,
+            0.12
           ],
           "rotation": [
             0,
@@ -94,9 +93,9 @@
             0
           ],
           "scale": [
-            0.22,
-            1.2,
-            0.22
+            0.1,
+            0.58,
+            0.1
           ]
         },
         "MeshRenderer": {
@@ -108,23 +107,22 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.11,
-            0.6,
-            0.11
+            0.1,
+            0.58,
+            0.1
           ]
         }
-      },
-      "parent": "plat_deck"
+      }
     },
     {
-      "id": "plat_p2",
-      "name": "Deck_Post_R",
+      "id": "post2",
+      "name": "Support_FR",
       "components": {
         "Transform": {
           "position": [
-            1.45,
-            0.6,
-            3.8
+            1.42,
+            0.58,
+            0.12
           ],
           "rotation": [
             0,
@@ -132,9 +130,9 @@
             0
           ],
           "scale": [
-            0.22,
-            1.2,
-            0.22
+            0.1,
+            0.58,
+            0.1
           ]
         },
         "MeshRenderer": {
@@ -146,13 +144,144 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.11,
-            0.6,
-            0.11
+            0.1,
+            0.58,
+            0.1
           ]
         }
-      },
-      "parent": "plat_deck"
+      }
+    },
+    {
+      "id": "post3",
+      "name": "Support_BL",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.42,
+            0.58,
+            2.7
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.1,
+            0.58,
+            0.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.1,
+            0.58,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "id": "post4",
+      "name": "Support_BR",
+      "components": {
+        "Transform": {
+          "position": [
+            1.42,
+            0.58,
+            2.7
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.1,
+            0.58,
+            0.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.1,
+            0.58,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "id": "edge1",
+      "name": "Safety_StripL",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.52,
+            1.34,
+            1.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.03,
+            1.42
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_amber.vmat"
+        }
+      }
+    },
+    {
+      "id": "edge2",
+      "name": "Safety_StripR",
+      "components": {
+        "Transform": {
+          "position": [
+            1.52,
+            1.34,
+            1.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.03,
+            1.42
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_amber.vmat"
+        }
+      }
     }
   ]
 }

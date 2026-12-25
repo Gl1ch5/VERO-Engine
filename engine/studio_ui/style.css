@@ -881,3 +881,37 @@ input[type="color"] {
 }
 .ctx-menu[hidden] { display: none; }
 .ctx-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+
+/* Settings Tabs & Portable Addons Manager */
+.settings-tabs { display: flex; gap: 6px; align-items: center; }
+.settings-tab {
+  background: transparent; border: 1px solid transparent; color: var(--text-3);
+  font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+}
+.settings-tab:hover { color: var(--text-1); background: var(--bg-elev); }
+.settings-tab.active { color: var(--text-1); background: var(--bg-active); border-color: rgba(255,255,255,0.16); }
+.settings-addons { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow-y: auto; }
+.settings-addons[hidden], .settings-body[hidden] { display: none; }
+.addons-lead { font-size: 11.5px; color: var(--text-2); line-height: 1.45; }
+.addons-lead code { background: var(--bg-elev); padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono); color: var(--text-1); }
+.addons-list { display: flex; flex-direction: column; gap: 8px; }
+.addon-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; background: var(--bg-elev); border: var(--border); border-radius: 8px;
+}
+.addon-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.addon-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.addon-name { font-size: 12.5px; font-weight: 600; color: var(--text-1); }
+.addon-badge {
+  font-size: 10px; font-family: var(--font-mono); padding: 1px 6px; border-radius: 999px;
+  background: rgba(255,255,255,0.07); color: var(--text-2); border: 1px solid rgba(255,255,255,0.1);
+}
+.addon-badge.embedded { background: rgba(56, 210, 255, 0.14); color: #7be3ff; border-color: rgba(56, 210, 255, 0.35); }
+.addon-desc { font-size: 11px; color: var(--text-3); }
+.addon-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.addon-create {
+  margin-top: 4px; padding-top: 12px; border-top: var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.addon-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.addon-form-foot { display: flex; justify-content: flex-end; }

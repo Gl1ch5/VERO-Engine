@@ -4,14 +4,14 @@
   "name": "Park Bench",
   "entities": [
     {
-      "id": "bench_seat",
-      "name": "Bench_Seat",
+      "id": "slat1",
+      "name": "Seat_Front",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.45,
-            0
+            0.44,
+            0.12
           ],
           "rotation": [
             0,
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            1.9,
-            0.08,
-            0.48
+            0.95,
+            0.028,
+            0.09
           ]
         },
         "MeshRenderer": {
@@ -34,20 +34,57 @@
           "shape": "box",
           "halfExtents": [
             0.95,
-            0.04,
-            0.24
+            0.028,
+            0.09
           ]
         }
       }
     },
     {
-      "id": "bench_back",
-      "name": "Bench_Back",
+      "id": "slat2",
+      "name": "Seat_Rear",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.78,
+            0.44,
+            -0.09
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.95,
+            0.028,
+            0.09
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.95,
+            0.028,
+            0.09
+          ]
+        }
+      }
+    },
+    {
+      "id": "back1",
+      "name": "Back_Upper",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.79,
             -0.22
           ],
           "rotation": [
@@ -56,9 +93,9 @@
             0
           ],
           "scale": [
-            1.9,
-            0.42,
-            0.07
+            0.95,
+            0.08,
+            0.028
           ]
         },
         "MeshRenderer": {
@@ -71,16 +108,52 @@
           "shape": "box",
           "halfExtents": [
             0.95,
-            0.21,
-            0.035
+            0.08,
+            0.028
           ]
         }
-      },
-      "parent": "bench_seat"
+      }
     },
     {
-      "id": "bench_l",
-      "name": "Support_L",
+      "id": "back2",
+      "name": "Back_Lower",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.6,
+            -0.22
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.95,
+            0.07,
+            0.028
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.95,
+            0.07,
+            0.028
+          ]
+        }
+      }
+    },
+    {
+      "id": "leg_l",
+      "name": "Frame_L",
       "components": {
         "Transform": {
           "position": [
@@ -94,9 +167,9 @@
             0
           ],
           "scale": [
-            0.1,
-            0.44,
-            0.46
+            0.045,
+            0.22,
+            0.23
           ]
         },
         "MeshRenderer": {
@@ -108,17 +181,16 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.05,
+            0.045,
             0.22,
             0.23
           ]
         }
-      },
-      "parent": "bench_seat"
+      }
     },
     {
-      "id": "bench_r",
-      "name": "Support_R",
+      "id": "leg_r",
+      "name": "Frame_R",
       "components": {
         "Transform": {
           "position": [
@@ -132,9 +204,9 @@
             0
           ],
           "scale": [
-            0.1,
-            0.44,
-            0.46
+            0.045,
+            0.22,
+            0.23
           ]
         },
         "MeshRenderer": {
@@ -146,13 +218,86 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.05,
+            0.045,
             0.22,
             0.23
           ]
         }
-      },
-      "parent": "bench_seat"
+      }
+    },
+    {
+      "id": "arm_l",
+      "name": "Armrest_L",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.78,
+            0.62,
+            -0.22
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.035,
+            0.22,
+            0.035
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.22,
+            0.035
+          ]
+        }
+      }
+    },
+    {
+      "id": "arm_r",
+      "name": "Armrest_R",
+      "components": {
+        "Transform": {
+          "position": [
+            0.78,
+            0.62,
+            -0.22
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.035,
+            0.22,
+            0.035
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.22,
+            0.035
+          ]
+        }
+      }
     }
   ]
 }

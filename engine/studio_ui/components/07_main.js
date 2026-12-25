@@ -32,6 +32,8 @@ function initStudio() {
   document.getElementById("btn-undo").onclick = async () => { await rpc("undo"); await refreshState(); };
   document.getElementById("btn-redo").onclick = async () => { await rpc("redo"); await refreshState(); };
   document.getElementById("btn-play").onclick = () => rpc("play");
+  const btnPlayHere = document.getElementById("btn-play-here");
+  if (btnPlayHere) btnPlayHere.onclick = () => rpc("play_here");
   document.getElementById("btn-pause").onclick = () => rpc("pause");
   document.getElementById("btn-step").onclick = () => rpc("step");
   document.getElementById("btn-stop").onclick = async () => { await rpc("stop"); await refreshState(); };
@@ -62,8 +64,84 @@ function initStudio() {
     };
   });
 
-  // Project & Render Settings modal (temporarily hides Vulkan HWND while open)
+  // Project & Render Settings + Portable Addons modal (temporarily hides Vulkan HWND while open)
   const settingsModal = document.getElementById("settings-modal");
+  const paneRender = document.getElementById("settings-pane-render");
+  const paneAddons = document.getElementById("settings-pane-addons");
+  const renderAddonsList = async () => {
+    const listEl = document.getElementById("addons-list");
+    if (!listEl) return;
+    const res = await rpc("list_addons");
+    const items = (res && res.addons) ? res.addons : [];
+    if (!items.length) {
+      listEl.innerHTML = `<div class="addon-desc">No modules registered yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map(a => `
+      <div class="addon-row">
+        <div class="addon-info">
+          <div class="addon-head">
+            <span class="addon-name">${esc(a.name)}</span>
+            <span class="addon-badge">${esc(a.category || "Module")}</span>
+            <span class="addon-badge ${a.embedded ? "embedded" : ""}">${a.embedded ? "Embedded in Project" : "Built-in"}</span>
+          </div>
+          <div class="addon-desc">${esc(a.description || a.id)} (${esc(a.id)} v${esc(a.version || "1.0.0")})</div>
+        </div>
+        <div class="addon-actions">
+          ${a.embedded ? "" : `<button class="tb-btn" data-embed-id="${esc(a.id)}" data-embed-name="${esc(a.name)}" data-embed-cat="${esc(a.category || "Module")}" data-embed-desc="${esc(a.description || "")}">Embed</button>`}
+          <input type="checkbox" data-addon-toggle="${esc(a.id)}" ${a.enabled ? "checked" : ""} title="Enable / Disable Addon" />
+        </div>
+      </div>
+    `).join("");
+    listEl.querySelectorAll("[data-addon-toggle]").forEach(cb => {
+      cb.onchange = async () => {
+        const r = await rpc("toggle_addon", { id: cb.dataset.addonToggle, enabled: cb.checked });
+        showToast(r.ok ? `Addon ${cb.dataset.addonToggle} ${cb.checked ? "enabled" : "disabled"}` : (r.error || "Failed"));
+      };
+    });
+    listEl.querySelectorAll("[data-embed-id]").forEach(btn => {
+      btn.onclick = async () => {
+        const r = await rpc("embed_addon", {
+          id: btn.dataset.embedId,
+          name: btn.dataset.embedName,
+          category: btn.dataset.embedCat,
+          description: btn.dataset.embedDesc,
+        });
+        showToast(r.ok ? `Embedded ${btn.dataset.embedName} into project/addons/` : (r.error || "Embed failed"));
+        await renderAddonsList();
+      };
+    });
+  };
+  document.querySelectorAll(".settings-tab").forEach(tab => {
+    tab.onclick = () => {
+      const which = tab.dataset.stab;
+      document.querySelectorAll(".settings-tab").forEach(t => t.classList.toggle("active", t === tab));
+      if (paneRender) paneRender.hidden = (which !== "render");
+      if (paneAddons) paneAddons.hidden = (which !== "addons");
+      if (which === "addons") renderAddonsList();
+    };
+  });
+  const btnCreateAddon = document.getElementById("btn-create-addon");
+  if (btnCreateAddon) {
+    btnCreateAddon.onclick = async () => {
+      const id = (document.getElementById("na-id")?.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+      const name = (document.getElementById("na-name")?.value || "").trim();
+      const category = (document.getElementById("na-cat")?.value || "Custom").trim();
+      const description = (document.getElementById("na-desc")?.value || "").trim();
+      if (!id) { showToast("Enter an addon ID (e.g. vehicle_physics_pro)"); return; }
+      const r = await rpc("embed_addon", { id, name: name || id, category, description });
+      if (r && r.ok) {
+        document.getElementById("na-id").value = "";
+        document.getElementById("na-name").value = "";
+        document.getElementById("na-cat").value = "";
+        document.getElementById("na-desc").value = "";
+        showToast(`Created portable addon: addons/${id}/`);
+        await renderAddonsList();
+      } else {
+        showToast(r?.error || "Failed to create addon");
+      }
+    };
+  }
   const openSettings = async () => {
     addMenu.hidden = true;
     await rpc("set_viewport_visible", { visible: false });

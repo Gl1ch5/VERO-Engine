@@ -93,6 +93,7 @@ static bool g_requestSaveScene = false;
 static bool g_requestUndo = false;
 static bool g_requestRedo = false;
 static bool g_requestPlay = false;
+static bool g_requestPlayHere = false;
 static bool g_requestPause = false;
 static bool g_requestStop = false;
 static bool g_requestStepFrame = false;
@@ -197,13 +198,13 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
             out = projectCam(dot(rel, rightV), dot(rel, upV), z);
             return true;
         };
-        // Exact 3D near-plane clipped line renderer: edges NEVER vanish at any camera angle
+        // Exact 3D near-plane + 2D Liang-Barsky screen-rect clipped line renderer (unlimited edge length)
         auto drawLine3D = [&](const Vec3& w0, const Vec3& w1, ImU32 col, float width) {
             Vec3 r0 = w0 - scene.camera.position;
             Vec3 r1 = w1 - scene.camera.position;
             float x0 = dot(r0, rightV), y0 = dot(r0, upV), z0 = dot(r0, fwd);
             float x1 = dot(r1, rightV), y1 = dot(r1, upV), z1 = dot(r1, fwd);
-            const float zNear = 0.06f;
+            const float zNear = 0.05f;
             if (z0 < zNear && z1 < zNear) return;
             if (z0 < zNear) {
                 float t = (zNear - z0) / (z1 - z0);
@@ -212,7 +213,26 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                 float t = (zNear - z1) / (z0 - z1);
                 x1 += (x0 - x1) * t; y1 += (y0 - y1) * t; z1 = zNear;
             }
-            dl->AddLine(projectCam(x0, y0, z0), projectCam(x1, y1, z1), col, width);
+            ImVec2 p0 = projectCam(x0, y0, z0);
+            ImVec2 p1 = projectCam(x1, y1, z1);
+            // 2D Liang-Barsky clip to viewport rect with small margin so ultra-long walls/beams never break
+            float dx = p1.x - p0.x, dy = p1.y - p0.y;
+            float t0 = 0.0f, t1 = 1.0f;
+            const float margin = 4.0f;
+            auto clipEdge = [&](float p, float q) -> bool {
+                if (std::abs(p) < 1e-6f) return q >= 0.0f;
+                float r = q / p;
+                if (p < 0.0f) { if (r > t1) return false; if (r > t0) t0 = r; }
+                else          { if (r < t0) return false; if (r < t1) t1 = r; }
+                return true;
+            };
+            if (!clipEdge(-dx, p0.x + margin)) return;
+            if (!clipEdge( dx, (vpW + margin) - p0.x)) return;
+            if (!clipEdge(-dy, p0.y + margin)) return;
+            if (!clipEdge( dy, (vpH + margin) - p0.y)) return;
+            ImVec2 c0(p0.x + dx * t0, p0.y + dy * t0);
+            ImVec2 c1(p0.x + dx * t1, p0.y + dy * t1);
+            dl->AddLine(c0, c1, col, width);
         };
         auto qRot = [](const vero::Quat& q, const Vec3& v) -> Vec3 {
             Vec3 u{q.x, q.y, q.z};
@@ -220,17 +240,30 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
             return v + t * q.w + cross(u, t);
         };
 
-        auto drawEntityWireframe = [&](vero::Entity* ent, ImU32 col, float lw) {
+        g_ecsPtr->updateHierarchyTransforms();
+        std::function<void(vero::Entity*, ImU32, float)> drawEntityWireframe;
+        drawEntityWireframe = [&](vero::Entity* ent, ImU32 col, float lw) {
             if (!ent || !ent->active) return;
-            ent->transform.syncQuatFromEuler();
+            if (!ent->meshRenderer.enabled) {
+                bool drewChild = false;
+                for (auto& ce : g_ecsPtr->entities) {
+                    if (ce.active && ce.parentUid == ent->uid) {
+                        drawEntityWireframe(&ce, col, lw);
+                        drewChild = true;
+                    }
+                }
+                if (drewChild) return;
+            }
+            Vec3 wpCenter = ent->transform.worldPosition;
+            vero::Quat wr = ent->transform.worldRotation;
+            Vec3 ws = ent->transform.worldScale;
             std::string prim = ent->meshRenderer.enabled ? ent->meshRenderer.primitive : "box";
             if (prim == "sphere") {
-                // VERO raytracer uses transform.scale as sphere RADIUS (not diameter)
-                Vec3 r = ent->transform.scale * 1.008f;
+                // VERO raytracer uses worldScale as sphere RADIUS
+                Vec3 r = ws * 1.008f;
                 float avgR = (r.x + r.y + r.z) * (1.0f / 3.0f);
-                Vec3 toCam = scene.camera.position - ent->transform.position;
+                Vec3 toCam = scene.camera.position - wpCenter;
                 float dist = length(toCam);
-                // Godot/UE5-style camera-facing exact tangent silhouette contour ring
                 if (dist > avgR * 1.02f) {
                     Vec3 vAxis = toCam / dist;
                     Vec3 refUp = (std::abs(vAxis.y) < 0.95f) ? Vec3{0.0f, 1.0f, 0.0f} : Vec3{1.0f, 0.0f, 0.0f};
@@ -238,7 +271,7 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                     Vec3 tV = cross(vAxis, tU);
                     float sin2 = std::min(0.98f, (avgR * avgR) / (dist * dist));
                     float silR = avgR * std::sqrt(std::max(0.02f, 1.0f - sin2));
-                    Vec3 silCenter = ent->transform.position + vAxis * ((avgR * avgR) / dist);
+                    Vec3 silCenter = wpCenter + vAxis * ((avgR * avgR) / dist);
                     const int segs = 64;
                     Vec3 prevW{};
                     for (int i = 0; i <= segs; ++i) {
@@ -248,7 +281,6 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                         prevW = wp;
                     }
                 }
-                // Subtle full-radius 3-axis meridian guides
                 ImU32 faintCol = (col & 0x00FFFFFFu) | (0x4Cu << 24);
                 auto drawFullRing = [&](int axA, int axB) {
                     const int segs = 40;
@@ -258,7 +290,7 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                         float c[3] = {0.0f, 0.0f, 0.0f};
                         c[axA] = std::cos(ang) * ((axA == 0) ? r.x : (axA == 1 ? r.y : r.z));
                         c[axB] = std::sin(ang) * ((axB == 0) ? r.x : (axB == 1 ? r.y : r.z));
-                        Vec3 wp = ent->transform.position + qRot(ent->transform.rotationQuat, {c[0], c[1], c[2]});
+                        Vec3 wp = wpCenter + qRot(wr, {c[0], c[1], c[2]});
                         if (i > 0) drawLine3D(prevW, wp, faintCol, 1.15f);
                         prevW = wp;
                     }
@@ -267,13 +299,14 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                 drawFullRing(0, 1);
                 drawFullRing(2, 1);
             } else if (prim == "cylinder") {
-                Vec3 hs = ent->transform.scale * 0.506f;
+                // VERO raytracer uses worldScale.x as radius and worldScale.y as halfHeight
+                Vec3 hs = ws * 1.004f;
                 auto drawCylRing = [&](float yOff) {
                     const int segs = 36;
                     Vec3 prevW{};
                     for (int i = 0; i <= segs; ++i) {
                         float ang = float(i) / float(segs) * 6.2831853f;
-                        Vec3 wp = ent->transform.position + qRot(ent->transform.rotationQuat, {std::cos(ang)*hs.x, yOff, std::sin(ang)*hs.z});
+                        Vec3 wp = wpCenter + qRot(wr, {std::cos(ang)*hs.x, yOff, std::sin(ang)*hs.z});
                         if (i > 0) drawLine3D(prevW, wp, col, lw);
                         prevW = wp;
                     }
@@ -282,12 +315,13 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                 drawCylRing(-hs.y);
                 const float dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
                 for (auto& d : dirs) {
-                    Vec3 w0 = ent->transform.position + qRot(ent->transform.rotationQuat, {d[0]*hs.x, -hs.y, d[1]*hs.z});
-                    Vec3 w1 = ent->transform.position + qRot(ent->transform.rotationQuat, {d[0]*hs.x,  hs.y, d[1]*hs.z});
+                    Vec3 w0 = wpCenter + qRot(wr, {d[0]*hs.x, -hs.y, d[1]*hs.z});
+                    Vec3 w1 = wpCenter + qRot(wr, {d[0]*hs.x,  hs.y, d[1]*hs.z});
                     drawLine3D(w0, w1, col, lw);
                 }
             } else {
-                Vec3 hs = ent->transform.scale * 0.506f;
+                // VERO raytracer uses worldScale directly as box HALF-EXTENTS (size = 2 * scale)
+                Vec3 hs = ws * 1.004f;
                 Vec3 wpts[8];
                 const float signs[8][3] = {
                     {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
@@ -295,7 +329,7 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                 };
                 for (int i = 0; i < 8; ++i) {
                     Vec3 lp{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
-                    wpts[i] = ent->transform.position + qRot(ent->transform.rotationQuat, lp);
+                    wpts[i] = wpCenter + qRot(wr, lp);
                 }
                 const int edges[12][2] = {
                     {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
@@ -372,7 +406,7 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
             Mat4 viewM = Mat4::viewMatrix(scene.camera.position, rightV, upV, fwd);
             Mat4 projM = Mat4::projMatrix(tanH, aspect, 0.05f, 300.0f);
             Mat4 modelM = sel->transform.computeLocalMatrix();
-            Vec3 hs = sel->transform.scale * 0.506f;
+            Vec3 hs = sel->transform.worldScale * 1.004f;
             drawEntityWireframe(sel, IM_COL32(255, 196, 72, 240), 2.0f);
 
             // 2. Godot-style CSG / Box Face-Stretch Handles (Mode 3) OR ImGuizmo Transform Gizmo
@@ -1165,7 +1199,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.2.4 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2.5 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -1278,6 +1312,50 @@ int main(int argc, char** argv) {
     g_modules.registerModule(std::move(wMod));
     auto grMod = std::make_unique<vero::PhysicsGrabberModule>();
     g_grabberMod = grMod.get();
+    g_grabberMod->raycastFn = [&](Vec3 origin, Vec3 dir, float maxDist) -> vero::GrabberRaycastHit {
+        vero::GrabberRaycastHit out{};
+        auto rh = physicsWorld.raycast(origin, dir, maxDist);
+        if (rh.hit && rh.entityId != 0) {
+            if (auto* e = ecs.findById(rh.entityId)) {
+                out.hit = true;
+                out.entityId = e->id;
+                out.point = rh.point;
+                out.distance = rh.distance;
+                out.mass = e->rigidBody.mass;
+                out.isDynamic = e->rigidBody.enabled && e->rigidBody.motionType == vero::BodyMotionType::Dynamic;
+                return out;
+            }
+        }
+        uint32_t eid = projectSys.raycastEntity(ecs, origin, dir);
+        if (eid != 0) {
+            if (auto* e = ecs.findById(eid)) {
+                float d = length(e->transform.worldPosition - origin);
+                if (d <= maxDist + 1.5f) {
+                    out.hit = true;
+                    out.entityId = e->id;
+                    out.point = e->transform.worldPosition;
+                    out.distance = d;
+                    out.mass = e->rigidBody.mass;
+                    out.isDynamic = e->rigidBody.enabled && e->rigidBody.motionType == vero::BodyMotionType::Dynamic;
+                }
+            }
+        }
+        return out;
+    };
+    g_grabberMod->getBodyStateFn = [&](uint32_t entityId, Vec3& outPos, Vec3& outVel) -> bool {
+        if (auto* e = ecs.findById(entityId)) {
+            outPos = e->transform.worldPosition;
+            outVel = e->rigidBody.linearVelocity;
+            return e->active && e->rigidBody.enabled;
+        }
+        return false;
+    };
+    g_grabberMod->setBodyVelFn = [&](uint32_t entityId, Vec3 vel) {
+        physicsWorld.setVelocity(entityId, vel);
+    };
+    g_grabberMod->applyImpulseFn = [&](uint32_t entityId, Vec3 imp) {
+        physicsWorld.setVelocity(entityId, imp);
+    };
     g_modules.registerModule(std::move(grMod));
     vero::ModuleContext modCtx{&ecs, &g_inputSys, 1.0f / 60.0f, 0.0};
     g_modules.initAll(modCtx);
@@ -1329,7 +1407,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.4", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.5", MB_ICONERROR);
         return 1;
     }
 
@@ -1475,7 +1553,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.2.4 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2.5 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -1514,7 +1592,8 @@ int main(int argc, char** argv) {
             g_studioVpRect = RECT{x, y, x + std::max(64, w), y + std::max(64, h)};
             syncViewportChildBounds();
         };
-        studioRpcCtx.onPlay  = []() { g_requestPlay = true; };
+        studioRpcCtx.onPlay  = []() { g_requestPlay = true; g_requestPlayHere = false; };
+        studioRpcCtx.onPlayHere = []() { g_requestPlay = true; g_requestPlayHere = true; };
         studioRpcCtx.onPause = []() { g_requestPause = true; };
         studioRpcCtx.onStep  = []() { g_requestStepFrame = true; };
         studioRpcCtx.onStop  = []() { g_requestStop = true; };
@@ -1545,12 +1624,25 @@ int main(int argc, char** argv) {
                     if (aether::parseJson(vero::studioReadTextFile(absP), pj, perr)) {
                         if (auto* nm = pj.get("name")) g_prefabDragLabel = nm->asStr(g_prefabDragLabel);
                         if (auto* ents = pj.get("entities"); ents && ents->type == aether::Json::Array && !ents->aval.empty()) {
-                            if (auto* comp = ents->aval[0].get("components")) {
-                                if (auto* tr = comp->get("Transform")) {
-                                    if (auto* sc = tr->get("scale")) {
-                                        g_prefabDragExtents = vero::studioParseVec3(sc, g_prefabDragExtents);
+                            Vec3 mn{ 1e6f,  1e6f,  1e6f}, mx{-1e6f, -1e6f, -1e6f};
+                            bool anyBox = false;
+                            for (const auto& ej : ents->aval) {
+                                if (auto* comp = ej.get("components")) {
+                                    if (auto* tr = comp->get("Transform")) {
+                                        Vec3 p = vero::studioParseVec3(tr->get("position"), {0,0,0});
+                                        Vec3 s = vero::studioParseVec3(tr->get("scale"), {0.5f,0.5f,0.5f});
+                                        mn.x = std::min(mn.x, p.x - s.x); mn.y = std::min(mn.y, p.y - s.y); mn.z = std::min(mn.z, p.z - s.z);
+                                        mx.x = std::max(mx.x, p.x + s.x); mx.y = std::max(mx.y, p.y + s.y); mx.z = std::max(mx.z, p.z + s.z);
+                                        anyBox = true;
                                     }
                                 }
+                            }
+                            if (anyBox) {
+                                g_prefabDragExtents = {
+                                    std::max(0.3f, mx.x - mn.x),
+                                    std::max(0.3f, mx.y - mn.y),
+                                    std::max(0.3f, mx.z - mn.z)
+                                };
                             }
                         }
                     }
@@ -1973,12 +2065,8 @@ int main(int argc, char** argv) {
                         std::string stem = std::filesystem::path(g_prefabDragUri).stem().string();
                         if (auto* root = projectSys.instantiatePrefab(g_prefabDragUri, ecs, "", stem, nullptr)) {
                             spawnedId = root->id;
-                            std::string rootUid = root->uid;
-                            Vec3 delta = dropPos - Vec3{root->transform.position.x, 0.0f, root->transform.position.z};
-                            root->transform.position = root->transform.position + delta;
-                            for (auto& ce : ecs.entities) {
-                                if (ce.parentUid == rootUid) ce.transform.position = ce.transform.position + delta;
-                            }
+                            root->transform.position = dropPos;
+                            ecs.updateHierarchyTransforms();
                             VERO_LOG_INFO("STUDIO", "Dropped Prefab %s at (%.1f, %.1f, %.1f)", g_prefabDragUri.c_str(), dropPos.x, dropPos.y, dropPos.z);
                         }
                     }
@@ -2046,7 +2134,7 @@ int main(int argc, char** argv) {
         if (g_imguiOpen && renderer.imguiInitialized) {
             drawImGuiThisFrame = true;
             drawAetherImGui(renderer, scene, player, hwnd, smoothFps, smoothMs);
-        } else if (g_useWebStudio && g_playState != PlayState::Playing && g_studioState.selectedEntityId != 0 && renderer.imguiInitialized) {
+        } else if (g_useWebStudio && g_playState != PlayState::Playing && (g_studioState.selectedEntityId != 0 || g_prefabDragActive || g_matDragHoverId != 0) && renderer.imguiInitialized) {
             drawImGuiThisFrame = true;
             drawStudioGizmoOverlay(renderer, scene, player);
         }
@@ -2070,17 +2158,20 @@ int main(int argc, char** argv) {
             bool wasStopped = (g_playState == PlayState::Stopped);
             if (wasStopped) {
                 g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
-                // Locate primary PlayerStart only when entering Play from Stopped (not Resume from Pause)
-                const vero::Entity* spawnEnt = nullptr;
-                for (const auto& e : ecs.entities) {
-                    if (e.active && e.playerStart.enabled) {
-                        if (!spawnEnt || e.playerStart.isPrimary) spawnEnt = &e;
+                // Locate primary PlayerStart only when entering Play from Stopped (and NOT Play Here)
+                if (!g_requestPlayHere) {
+                    const vero::Entity* spawnEnt = nullptr;
+                    for (const auto& e : ecs.entities) {
+                        if (e.active && e.playerStart.enabled) {
+                            if (!spawnEnt || e.playerStart.isPrimary) spawnEnt = &e;
+                        }
+                    }
+                    if (spawnEnt) {
+                        player.feetPos = spawnEnt->transform.position;
+                        player.yaw = spawnEnt->transform.rotationEulerDeg.y * 3.14159265f / 180.0f;
                     }
                 }
-                if (spawnEnt) {
-                    player.feetPos = spawnEnt->transform.position;
-                    player.yaw = spawnEnt->transform.rotationEulerDeg.y * 3.14159265f / 180.0f;
-                }
+                g_requestPlayHere = false;
             }
             player.noclip = (scene.gameMode == aether::GameMode::FreeCam);
             g_playState = PlayState::Playing;
@@ -2102,6 +2193,7 @@ int main(int argc, char** argv) {
         }
         if (g_requestStop) {
             g_requestStop = false;
+            if (g_grabberMod) g_grabberMod->release();
             g_playState = PlayState::Stopped;
             g_vpFlyMode = false;
             setMouseCapture(g_viewportHwnd, false);
@@ -2153,9 +2245,31 @@ int main(int argc, char** argv) {
         static float s_fixedAccum = 0.0f;
         constexpr float FIXED_DT = 1.0f / 60.0f;
         if (g_playState == PlayState::Playing) {
+            // Instant Physics Grabber in Play Mode: E = Grab/Drop, LMB = Throw
+            if (g_grabberMod && !hudState.menuOpen && !g_imguiOpen) {
+                static bool s_prevE = false, s_prevLmb = false;
+                bool curE = (GetAsyncKeyState('E') & 0x8000) != 0;
+                bool curLmb = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+                Vec3 rV, uV, fwd;
+                scene.camera.getBasis(rV, uV, fwd);
+                if (curE && !s_prevE) {
+                    if (g_grabberMod->isHolding()) g_grabberMod->release();
+                    else g_grabberMod->tryGrab(scene.camera.position, fwd);
+                }
+                if (curLmb && !s_prevLmb && g_grabberMod->isHolding()) {
+                    g_grabberMod->throwObject(fwd);
+                }
+                s_prevE = curE;
+                s_prevLmb = curLmb;
+            }
             s_fixedAccum = std::min(s_fixedAccum + dt, FIXED_DT * 4.0f);
             int substeps = 0;
             while (s_fixedAccum >= FIXED_DT && substeps < 4) {
+                if (g_grabberMod && g_grabberMod->isHolding()) {
+                    Vec3 rV, uV, fwd;
+                    scene.camera.getBasis(rV, uV, fwd);
+                    g_grabberMod->updateHold(scene.camera.position, fwd, FIXED_DT);
+                }
                 physicsWorld.step(FIXED_DT, ecs);
                 if (auto* jolt = dynamic_cast<vero::JoltPhysicsBackend*>(physicsWorld.backend.get())) {
                     for (const auto& ev : jolt->pollTriggerEvents()) {
@@ -2246,7 +2360,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.4\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.5\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
@@ -2346,7 +2460,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.2.4 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2.5 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

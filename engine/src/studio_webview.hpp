@@ -169,7 +169,7 @@ public:
                     webview->add_WebMessageReceived(msgCb, &tok);
                     msgCb->Release();
 
-                    webview->Navigate(L"https://vero.studio/index.html?v=0.6.2.4");
+                    webview->Navigate(L"https://vero.studio/index.html?v=0.6.2.5");
                     ready = true;
                     std::cout << "[VERO Studio] WebView2 HTML/CSS/JS Editor initialized (Obsidian Mono v2.3).\n";
                 }

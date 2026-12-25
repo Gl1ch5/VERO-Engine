@@ -37,6 +37,7 @@ struct StudioRpcContext {
 
     std::function<void(int, int, int, int)> onSetViewportRect;
     std::function<void()> onPlay;
+    std::function<void()> onPlayHere;
     std::function<void()> onPause;
     std::function<void()> onStep;
     std::function<void()> onStop;
@@ -157,116 +158,162 @@ inline aether::Vec3 studioSystemPreviewExtents(const std::string& sysId) {
 
 inline vero::Entity* studioSpawnSystem(const std::string& sysId, vero::ECSWorld& ecs,
                                        vero::ProjectSystem& proj, const aether::Vec3& dropPos) {
-    auto makePart = [&](const std::string& name, const std::string& prim,
-                        const aether::Vec3& pos, const aether::Vec3& sc,
-                        const std::string& matUri, const std::string& parentUid = "",
-                        bool hasCollider = true) -> uint32_t {
+    // Create clean (1,1,1) root pivot at dropPos so all children use pure local coordinates with zero scale distortion
+    auto makeRoot = [&](const std::string& name) -> uint32_t {
+        auto& r = ecs.createEntity(name);
+        r.transform.position = dropPos;
+        r.transform.scale = {1.0f, 1.0f, 1.0f};
+        r.meshRenderer.enabled = false;
+        return r.id;
+    };
+    auto makeChild = [&](const std::string& parentUid, const std::string& name, const std::string& prim,
+                         const aether::Vec3& localPos, const aether::Vec3& halfExt,
+                         const std::string& matUri, bool hasCollider = true) -> uint32_t {
         auto& e = ecs.createEntity(name);
         uint32_t eid = e.id;
         e.parentUid = parentUid;
-        e.transform.position = pos;
-        e.transform.scale = sc;
+        e.transform.position = localPos;
+        e.transform.scale = halfExt;
         e.meshRenderer.enabled = !prim.empty();
         e.meshRenderer.primitive = prim.empty() ? "box" : prim;
         if (!matUri.empty()) proj.applyVMatToMaterial(matUri, e.material);
         if (hasCollider && !prim.empty()) {
             e.collider.enabled = true;
             e.collider.shape = (prim == "sphere") ? "sphere" : "box";
-            e.collider.halfExtents = sc * 0.5f;
+            e.collider.halfExtents = halfExt;
         }
         return eid;
     };
 
     uint32_t rootId = 0;
     if (sysId == "water_pool") {
-        rootId = makePart("WaterPool_Surface", "box", dropPos + aether::Vec3{0.0f, 0.55f, 0.0f}, {7.6f, 0.08f, 7.6f},
-                          "engine://dev_materials/glass_liquids/water_pool.vmat", "", false);
-        std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Pool_Floor", "box", dropPos + aether::Vec3{0.0f, 0.06f, 0.0f}, {8.2f, 0.12f, 8.2f},
-                 "engine://dev_materials/architecture/ceramic_tile_white.vmat", ruid, true);
-        makePart("Pool_Wall_N", "box", dropPos + aether::Vec3{0.0f, 0.42f, -3.95f}, {8.2f, 0.75f, 0.30f},
-                 "engine://dev_materials/architecture/marble_obsidian.vmat", ruid, true);
-        makePart("Pool_Wall_S", "box", dropPos + aether::Vec3{0.0f, 0.42f,  3.95f}, {8.2f, 0.75f, 0.30f},
-                 "engine://dev_materials/architecture/marble_obsidian.vmat", ruid, true);
-        makePart("Pool_Wall_W", "box", dropPos + aether::Vec3{-3.95f, 0.42f, 0.0f}, {0.30f, 0.75f, 7.6f},
-                 "engine://dev_materials/architecture/marble_obsidian.vmat", ruid, true);
-        makePart("Pool_Wall_E", "box", dropPos + aether::Vec3{ 3.95f, 0.42f, 0.0f}, {0.30f, 0.75f, 7.6f},
-                 "engine://dev_materials/architecture/marble_obsidian.vmat", ruid, true);
+        rootId = makeRoot("WaterPool_System");
+        auto* root = ecs.findById(rootId);
+        std::string ruid = root->uid;
+        root->fluidVolume.enabled = true;
+        root->fluidVolume.extents = {3.8f, 0.55f, 3.8f};
+        // Real Path-Traced Water Surface (transmission = 2.0 -> Gerstner ripples, Fresnel, refraction & caustics)
+        makeChild(ruid, "Pool_WaterSurface", "box", {0.0f, 0.58f, 0.0f}, {3.80f, 0.04f, 3.80f},
+                  "engine://dev_materials/glass_liquids/water_pool.vmat", false);
+        // Architectural ceramic pool basin + obsidian coping
+        makeChild(ruid, "Pool_BasinFloor", "box", {0.0f, 0.06f, 0.0f}, {4.10f, 0.06f, 4.10f},
+                  "engine://dev_materials/architecture/ceramic_tile_white.vmat", true);
+        makeChild(ruid, "Pool_Wall_N", "box", {0.0f, 0.38f, -3.95f}, {4.10f, 0.36f, 0.16f},
+                  "engine://dev_materials/architecture/marble_obsidian.vmat", true);
+        makeChild(ruid, "Pool_Wall_S", "box", {0.0f, 0.38f,  3.95f}, {4.10f, 0.36f, 0.16f},
+                  "engine://dev_materials/architecture/marble_obsidian.vmat", true);
+        makeChild(ruid, "Pool_Wall_W", "box", {-3.95f, 0.38f, 0.0f}, {0.16f, 0.36f, 3.80f},
+                  "engine://dev_materials/architecture/marble_obsidian.vmat", true);
+        makeChild(ruid, "Pool_Wall_E", "box", { 3.95f, 0.38f, 0.0f}, {0.16f, 0.36f, 3.80f},
+                  "engine://dev_materials/architecture/marble_obsidian.vmat", true);
     } else if (sysId == "ocean_plane") {
-        rootId = makePart("Ocean_WaterSurface", "box", dropPos + aether::Vec3{0.0f, 0.15f, 0.0f}, {40.0f, 0.12f, 40.0f},
-                          "engine://dev_materials/glass_liquids/water_ocean.vmat", "", false);
+        rootId = makeRoot("Ocean_System");
+        auto* root = ecs.findById(rootId);
+        std::string ruid = root->uid;
+        root->fluidVolume.enabled = true;
+        root->fluidVolume.extents = {20.0f, 1.0f, 20.0f};
+        // Deep sea floor underneath so underwater refraction + Beer-Lambert depth absorption look physically accurate!
+        makeChild(ruid, "Ocean_Seabed", "box", {0.0f, -1.80f, 0.0f}, {20.0f, 0.10f, 20.0f},
+                  "engine://dev_materials/architecture/asphalt_dark.vmat", false);
+        makeChild(ruid, "Ocean_WaterSurface", "box", {0.0f, 0.08f, 0.0f}, {20.0f, 0.04f, 20.0f},
+                  "engine://dev_materials/glass_liquids/water_ocean.vmat", false);
     } else if (sysId == "day_night_cycle") {
-        rootId = makePart("DayNight_Controller", "sphere", dropPos + aether::Vec3{0.0f, 1.2f, 0.0f}, {0.45f, 0.45f, 0.45f},
-                          "engine://dev_materials/emissive_fx/neon_amber.vmat", "", false);
-        if (auto* e = ecs.findById(rootId)) {
+        rootId = makeRoot("DayNight_Controller");
+        std::string ruid = ecs.findById(rootId)->uid;
+        uint32_t orbId = makeChild(ruid, "SunArc_Beacon", "sphere", {0.0f, 1.2f, 0.0f}, {0.32f, 0.32f, 0.32f},
+                                   "engine://dev_materials/emissive_fx/neon_amber.vmat", false);
+        if (auto* e = ecs.findById(orbId)) {
             e->light.enabled = true;
             e->light.color = {1.0f, 0.88f, 0.65f};
             e->light.intensity = 10.0f;
-            e->light.radius = 0.45f;
+            e->light.radius = 0.35f;
         }
     } else if (sysId == "weather_rain") {
-        rootId = makePart("WeatherZone_Rain", "box", dropPos + aether::Vec3{0.0f, 2.5f, 0.0f}, {8.0f, 5.0f, 8.0f},
-                          "engine://dev_materials/glass_liquids/glass_frosted.vmat", "", false);
+        rootId = makeRoot("WeatherZone_Rain");
+        std::string ruid = ecs.findById(rootId)->uid;
+        makeChild(ruid, "Weather_Pillar_1", "cylinder", {-3.5f, 0.35f, -3.5f}, {0.08f, 0.35f, 0.08f},
+                  "engine://dev_materials/metals/brushed_steel.vmat", false);
+        makeChild(ruid, "Weather_Pillar_2", "cylinder", { 3.5f, 0.35f,  3.5f}, {0.08f, 0.35f, 0.08f},
+                  "engine://dev_materials/metals/brushed_steel.vmat", false);
+        makeChild(ruid, "Weather_Beacon", "sphere", {0.0f, 2.2f, 0.0f}, {0.25f, 0.25f, 0.25f},
+                  "engine://dev_materials/emissive_fx/neon_cyan.vmat", false);
     } else if (sysId == "trigger_zone") {
-        rootId = makePart("TriggerZone_Volume", "box", dropPos + aether::Vec3{0.0f, 1.25f, 0.0f}, {3.0f, 2.5f, 3.0f},
-                          "engine://dev_materials/emissive_fx/holo_energy.vmat", "", false);
+        rootId = makeRoot("TriggerZone_System");
+        std::string ruid = ecs.findById(rootId)->uid;
+        makeChild(ruid, "Trigger_Pad", "box", {0.0f, 0.04f, 0.0f}, {1.50f, 0.04f, 1.50f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", false);
+        makeChild(ruid, "Trigger_Field", "box", {0.0f, 1.25f, 0.0f}, {1.45f, 1.20f, 1.45f},
+                  "engine://dev_materials/emissive_fx/holo_energy.vmat", false);
     } else if (sysId == "door_system") {
-        rootId = makePart("DoorSystem_FrameTop", "box", dropPos + aether::Vec3{0.0f, 2.55f, 0.0f}, {1.85f, 0.22f, 0.34f},
-                          "engine://dev_materials/metals/gunmetal_dark.vmat", "", true);
+        rootId = makeRoot("Door_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Door_FrameL", "box", dropPos + aether::Vec3{-0.82f, 1.25f, 0.0f}, {0.20f, 2.50f, 0.32f},
-                 "engine://dev_materials/metals/gunmetal_dark.vmat", ruid, true);
-        makePart("Door_FrameR", "box", dropPos + aether::Vec3{ 0.82f, 1.25f, 0.0f}, {0.20f, 2.50f, 0.32f},
-                 "engine://dev_materials/metals/gunmetal_dark.vmat", ruid, true);
-        makePart("Door_Leaf", "box", dropPos + aether::Vec3{0.0f, 1.22f, 0.0f}, {1.40f, 2.38f, 0.09f},
-                 "engine://dev_materials/architecture/wood_oak.vmat", ruid, true);
-        makePart("Door_Handle", "box", dropPos + aether::Vec3{0.52f, 1.05f, 0.08f}, {0.18f, 0.05f, 0.14f},
-                 "engine://dev_materials/metals/chrome_mirror.vmat", ruid, false);
+        makeChild(ruid, "Door_FrameTop", "box", {0.0f, 2.52f, 0.0f}, {0.92f, 0.10f, 0.17f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "Door_FrameL", "box", {-0.82f, 1.26f, 0.0f}, {0.10f, 1.26f, 0.16f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "Door_FrameR", "box", { 0.82f, 1.26f, 0.0f}, {0.10f, 1.26f, 0.16f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "Door_Leaf", "box", {0.0f, 1.20f, 0.0f}, {0.70f, 1.19f, 0.045f},
+                  "engine://dev_materials/architecture/wood_oak.vmat", true);
+        makeChild(ruid, "Door_Handle", "box", {0.52f, 1.05f, 0.07f}, {0.09f, 0.025f, 0.06f},
+                  "engine://dev_materials/metals/chrome_mirror.vmat", false);
     } else if (sysId == "moving_platform") {
-        rootId = makePart("Elevator_Platform", "box", dropPos + aether::Vec3{0.0f, 0.16f, 0.0f}, {3.0f, 0.32f, 3.0f},
-                          "engine://dev_materials/metals/brushed_steel.vmat", "", true);
+        rootId = makeRoot("Elevator_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Elevator_TrimN", "box", dropPos + aether::Vec3{0.0f, 0.33f, -1.42f}, {2.8f, 0.05f, 0.08f},
-                 "engine://dev_materials/emissive_fx/neon_cyan.vmat", ruid, false);
-        makePart("Elevator_TrimS", "box", dropPos + aether::Vec3{0.0f, 0.33f,  1.42f}, {2.8f, 0.05f, 0.08f},
-                 "engine://dev_materials/emissive_fx/neon_cyan.vmat", ruid, false);
+        makeChild(ruid, "Elevator_Deck", "box", {0.0f, 0.14f, 0.0f}, {1.50f, 0.14f, 1.50f},
+                  "engine://dev_materials/metals/brushed_steel.vmat", true);
+        makeChild(ruid, "Elevator_TrimN", "box", {0.0f, 0.29f, -1.42f}, {1.42f, 0.025f, 0.04f},
+                  "engine://dev_materials/emissive_fx/neon_cyan.vmat", false);
+        makeChild(ruid, "Elevator_TrimS", "box", {0.0f, 0.29f,  1.42f}, {1.42f, 0.025f, 0.04f},
+                  "engine://dev_materials/emissive_fx/neon_cyan.vmat", false);
     } else if (sysId == "jump_pad") {
-        rootId = makePart("JumpPad_Base", "cylinder", dropPos + aether::Vec3{0.0f, 0.10f, 0.0f}, {1.9f, 0.20f, 1.9f},
-                          "engine://dev_materials/metals/gunmetal_dark.vmat", "", true);
+        rootId = makeRoot("JumpPad_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("JumpPad_Core", "cylinder", dropPos + aether::Vec3{0.0f, 0.22f, 0.0f}, {1.35f, 0.06f, 1.35f},
-                 "engine://dev_materials/emissive_fx/neon_cyan.vmat", ruid, false);
+        makeChild(ruid, "JumpPad_Base", "cylinder", {0.0f, 0.08f, 0.0f}, {0.95f, 0.08f, 0.95f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "JumpPad_Core", "cylinder", {0.0f, 0.18f, 0.0f}, {0.68f, 0.03f, 0.68f},
+                  "engine://dev_materials/emissive_fx/neon_cyan.vmat", false);
     } else if (sysId == "teleporter_pair") {
-        rootId = makePart("Portal_A_Frame", "box", dropPos + aether::Vec3{0.0f, 1.40f, 0.0f}, {1.9f, 2.8f, 0.28f},
-                          "engine://dev_materials/metals/gunmetal_dark.vmat", "", true);
+        rootId = makeRoot("Teleporter_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Portal_A_Field", "box", dropPos + aether::Vec3{0.0f, 1.35f, 0.0f}, {1.45f, 2.45f, 0.08f},
-                 "engine://dev_materials/emissive_fx/neon_cyan.vmat", ruid, false);
-        makePart("Portal_B_Frame", "box", dropPos + aether::Vec3{5.0f, 1.40f, 0.0f}, {1.9f, 2.8f, 0.28f},
-                 "engine://dev_materials/metals/gunmetal_dark.vmat", ruid, true);
-        makePart("Portal_B_Field", "box", dropPos + aether::Vec3{5.0f, 1.35f, 0.0f}, {1.45f, 2.45f, 0.08f},
-                 "engine://dev_materials/emissive_fx/neon_amber.vmat", ruid, false);
+        makeChild(ruid, "Portal_A_Frame", "box", {0.0f, 1.40f, 0.0f}, {0.95f, 1.40f, 0.14f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "Portal_A_Field", "box", {0.0f, 1.35f, 0.0f}, {0.72f, 1.22f, 0.04f},
+                  "engine://dev_materials/emissive_fx/neon_cyan.vmat", false);
+        makeChild(ruid, "Portal_B_Frame", "box", {5.0f, 1.40f, 0.0f}, {0.95f, 1.40f, 0.14f},
+                  "engine://dev_materials/metals/gunmetal_dark.vmat", true);
+        makeChild(ruid, "Portal_B_Field", "box", {5.0f, 1.35f, 0.0f}, {0.72f, 1.22f, 0.04f},
+                  "engine://dev_materials/emissive_fx/neon_amber.vmat", false);
     } else if (sysId == "checkpoint_pad") {
-        rootId = makePart("Checkpoint_Pad", "box", dropPos + aether::Vec3{0.0f, 0.10f, 0.0f}, {2.2f, 0.20f, 2.2f},
-                          "engine://dev_materials/architecture/marble_obsidian.vmat", "", true);
+        rootId = makeRoot("Checkpoint_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Checkpoint_Beacon", "cylinder", dropPos + aether::Vec3{0.0f, 0.24f, 0.0f}, {1.5f, 0.05f, 1.5f},
-                 "engine://dev_materials/emissive_fx/neon_magenta.vmat", ruid, false);
+        makeChild(ruid, "Checkpoint_Pad", "box", {0.0f, 0.08f, 0.0f}, {1.10f, 0.08f, 1.10f},
+                  "engine://dev_materials/architecture/marble_obsidian.vmat", true);
+        makeChild(ruid, "Checkpoint_Ring", "cylinder", {0.0f, 0.18f, 0.0f}, {0.75f, 0.025f, 0.75f},
+                  "engine://dev_materials/emissive_fx/neon_magenta.vmat", false);
     } else if (sysId == "audio_zone") {
-        rootId = makePart("AudioZone_3D", "sphere", dropPos + aether::Vec3{0.0f, 1.5f, 0.0f}, {0.55f, 0.55f, 0.55f},
-                          "engine://dev_materials/emissive_fx/holo_energy.vmat", "", false);
+        rootId = makeRoot("AudioZone_3D");
+        auto* root = ecs.findById(rootId);
+        std::string ruid = root->uid;
+        root->audioSource.enabled = true;
+        makeChild(ruid, "Audio_EmitterOrb", "sphere", {0.0f, 1.4f, 0.0f}, {0.32f, 0.32f, 0.32f},
+                  "engine://dev_materials/emissive_fx/holo_energy.vmat", false);
     } else if (sysId == "cloth_banner") {
-        rootId = makePart("Banner_Pole", "cylinder", dropPos + aether::Vec3{0.0f, 1.5f, 0.0f}, {0.10f, 3.0f, 0.10f},
-                          "engine://dev_materials/metals/brushed_steel.vmat", "", true);
+        rootId = makeRoot("ClothBanner_System");
         std::string ruid = ecs.findById(rootId)->uid;
-        makePart("Banner_Crossbar", "box", dropPos + aether::Vec3{0.80f, 2.88f, 0.0f}, {1.65f, 0.08f, 0.08f},
-                 "engine://dev_materials/metals/brushed_steel.vmat", ruid, false);
-        makePart("Banner_Cloth", "box", dropPos + aether::Vec3{0.82f, 1.75f, 0.0f}, {1.45f, 2.15f, 0.04f},
-                 "engine://dev_materials/vero_grid_orange.vmat", ruid, false);
+        makeChild(ruid, "Banner_Pole", "cylinder", {0.0f, 1.50f, 0.0f}, {0.05f, 1.50f, 0.05f},
+                  "engine://dev_materials/metals/brushed_steel.vmat", true);
+        makeChild(ruid, "Banner_Crossbar", "box", {0.75f, 2.88f, 0.0f}, {0.78f, 0.04f, 0.04f},
+                  "engine://dev_materials/metals/brushed_steel.vmat", false);
+        makeChild(ruid, "Banner_Cloth", "box", {0.76f, 1.75f, 0.0f}, {0.70f, 1.05f, 0.02f},
+                  "engine://dev_materials/vero_grid_orange.vmat", false);
     } else {
-        rootId = makePart("SystemNode_" + sysId, "box", dropPos + aether::Vec3{0.0f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f},
-                          "engine://dev_materials/vero_grid_blue.vmat", "", true);
+        rootId = makeRoot("System_" + sysId);
+        std::string ruid = ecs.findById(rootId)->uid;
+        makeChild(ruid, "System_Core", "box", {0.0f, 0.50f, 0.0f}, {0.50f, 0.50f, 0.50f},
+                  "engine://dev_materials/vero_grid_blue.vmat", true);
     }
+    ecs.updateHierarchyTransforms();
     return ecs.findById(rootId);
 }
 
@@ -774,6 +821,67 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
         } else {
             resp["ok"] = false;
             resp["error"] = "Failed to spawn system";
+        }
+        return resp.dump();
+    }
+
+    if (method == "play_here") {
+        if (ctx.onPlayHere) ctx.onPlayHere();
+        else if (ctx.onPlay) ctx.onPlay();
+        return resp.dump();
+    }
+
+    if (method == "list_addons") {
+        Json arr = Json::array();
+        if (ctx.proj) {
+            for (const auto& a : ctx.proj->listProjectAddons()) {
+                Json item = Json::object();
+                item["id"] = a.id;
+                item["name"] = a.name;
+                item["version"] = a.version;
+                item["description"] = a.description;
+                item["category"] = a.category;
+                item["entryScript"] = a.entryScript;
+                item["builtIn"] = a.builtIn;
+                item["enabled"] = a.enabled;
+                item["embedded"] = a.embedded;
+                arr.push(item);
+            }
+        }
+        resp["addons"] = arr;
+        return resp.dump();
+    }
+
+    if (method == "toggle_addon") {
+        std::string id = params.get("id") ? params.get("id")->asStr("") : "";
+        bool en = params.get("enabled") ? params.get("enabled")->asBool(true) : true;
+        if (!ctx.proj || id.empty()) { resp["ok"] = false; return resp.dump(); }
+        auto list = ctx.proj->listProjectAddons();
+        bool found = false;
+        for (auto& a : list) {
+            if (a.id == id) { a.enabled = en; found = true; break; }
+        }
+        if (found) {
+            ctx.proj->saveAddonsManifest(list);
+            VERO_LOG_INFO("ADDONS", "Addon '%s' -> %s", id.c_str(), en ? "ENABLED" : "DISABLED");
+        } else {
+            resp["ok"] = false;
+            resp["error"] = "Addon not found";
+        }
+        return resp.dump();
+    }
+
+    if (method == "embed_addon") {
+        std::string id = params.get("id") ? params.get("id")->asStr("") : "";
+        std::string name = params.get("name") ? params.get("name")->asStr(id) : id;
+        std::string desc = params.get("description") ? params.get("description")->asStr("Portable project addon") : "Portable project addon";
+        std::string cat = params.get("category") ? params.get("category")->asStr("Custom") : "Custom";
+        if (!ctx.proj || id.empty()) { resp["ok"] = false; resp["error"] = "Invalid addon ID"; return resp.dump(); }
+        if (ctx.proj->embedOrCreateAddon(id, name, desc, cat)) {
+            VERO_LOG_INFO("ADDONS", "Embedded portable addon '%s' into <project>/addons/%s/", name.c_str(), id.c_str());
+        } else {
+            resp["ok"] = false;
+            resp["error"] = "Failed to embed addon in project folder";
         }
         return resp.dump();
     }

@@ -4,13 +4,13 @@
   "name": "Industrial Barrel",
   "entities": [
     {
-      "id": "barrel_body",
-      "name": "Barrel_Body",
+      "id": "body",
+      "name": "Barrel_Drum",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.5,
+            0.48,
             0
           ],
           "rotation": [
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            0.62,
-            1.0,
-            0.62
+            0.3,
+            0.48,
+            0.3
           ]
         },
         "MeshRenderer": {
@@ -33,28 +33,28 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.31,
-            0.5,
-            0.31
+            0.3,
+            0.48,
+            0.3
           ]
         },
         "RigidBody": {
           "motionType": "dynamic",
-          "mass": 18.0,
+          "mass": 16.0,
           "friction": 0.55,
-          "restitution": 0.12,
+          "restitution": 0.15,
           "useJolt": true
         }
       }
     },
     {
-      "id": "barrel_rim_t",
-      "name": "Rim_Top",
+      "id": "rim_t",
+      "name": "Steel_Rim_Top",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.96,
+            0.93,
             0
           ],
           "rotation": [
@@ -63,9 +63,9 @@
             0
           ],
           "scale": [
-            0.66,
-            0.07,
-            0.66
+            0.32,
+            0.03,
+            0.32
           ]
         },
         "MeshRenderer": {
@@ -73,26 +73,17 @@
         },
         "Material": {
           "path": "engine://dev_materials/metals/brushed_steel.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.33,
-            0.035,
-            0.33
-          ]
         }
-      },
-      "parent": "barrel_body"
+      }
     },
     {
-      "id": "barrel_rim_b",
-      "name": "Rim_Bottom",
+      "id": "rim_m",
+      "name": "Steel_Rib_Mid",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.04,
+            0.48,
             0
           ],
           "rotation": [
@@ -101,9 +92,9 @@
             0
           ],
           "scale": [
-            0.66,
-            0.07,
-            0.66
+            0.315,
+            0.025,
+            0.315
           ]
         },
         "MeshRenderer": {
@@ -111,17 +102,37 @@
         },
         "Material": {
           "path": "engine://dev_materials/metals/brushed_steel.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.33,
-            0.035,
-            0.33
-          ]
         }
-      },
-      "parent": "barrel_body"
+      }
+    },
+    {
+      "id": "rim_b",
+      "name": "Steel_Rim_Bot",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.03,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.32,
+            0.03,
+            0.32
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        }
+      }
     }
   ]
 }

@@ -4,13 +4,13 @@
   "name": "Display Pedestal",
   "entities": [
     {
-      "id": "ped_base",
-      "name": "Pedestal_Base",
+      "id": "plinth",
+      "name": "Base_Plinth",
       "components": {
         "Transform": {
           "position": [
             0,
-            0.5,
+            0.06,
             0
           ],
           "rotation": [
@@ -19,9 +19,46 @@
             0
           ],
           "scale": [
-            1.1,
-            1.0,
-            1.1
+            0.58,
+            0.06,
+            0.58
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.58,
+            0.06,
+            0.58
+          ]
+        }
+      }
+    },
+    {
+      "id": "body",
+      "name": "Marble_Body",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.54,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.5,
+            0.44,
+            0.5
           ]
         },
         "MeshRenderer": {
@@ -33,21 +70,21 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.55,
             0.5,
-            0.55
+            0.44,
+            0.5
           ]
         }
       }
     },
     {
-      "id": "ped_collar",
-      "name": "Pedestal_Collar",
+      "id": "glow",
+      "name": "Accent_Ring",
       "components": {
         "Transform": {
           "position": [
             0,
-            1.04,
+            1.0,
             0
           ],
           "rotation": [
@@ -56,9 +93,38 @@
             0
           ],
           "scale": [
-            1.18,
-            0.08,
-            1.18
+            0.51,
+            0.02,
+            0.51
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_cyan.vmat"
+        }
+      }
+    },
+    {
+      "id": "cap",
+      "name": "Gold_Cap",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.05,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.54,
+            0.03,
+            0.54
           ]
         },
         "MeshRenderer": {
@@ -70,51 +136,12 @@
         "Collider": {
           "shape": "box",
           "halfExtents": [
-            0.59,
-            0.04,
-            0.59
-          ]
-        }
-      },
-      "parent": "ped_base"
-    },
-    {
-      "id": "ped_glow",
-      "name": "Pedestal_Ring",
-      "components": {
-        "Transform": {
-          "position": [
-            0,
-            0.99,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1.14,
+            0.54,
             0.03,
-            1.14
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/emissive_fx/neon_cyan.vmat"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.57,
-            0.015,
-            0.57
+            0.54
           ]
         }
-      },
-      "parent": "ped_base"
+      }
     }
   ]
 }

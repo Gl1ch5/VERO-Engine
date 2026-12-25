@@ -4,14 +4,14 @@
   "name": "Modular Staircase",
   "entities": [
     {
-      "id": "stair_root",
-      "name": "Stair_Step_1",
+      "id": "s1",
+      "name": "Step_1",
       "components": {
         "Transform": {
           "position": [
             0,
             0.15,
-            0.0
+            0.25
           ],
           "rotation": [
             0,
@@ -19,9 +19,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            0.5
+            1.1,
+            0.15,
+            0.25
           ]
         },
         "MeshRenderer": {
@@ -41,14 +41,14 @@
       }
     },
     {
-      "id": "stair_2",
-      "name": "Stair_Step_2",
+      "id": "s2",
+      "name": "Step_2",
       "components": {
         "Transform": {
           "position": [
             0,
             0.45,
-            0.45
+            0.7
           ],
           "rotation": [
             0,
@@ -56,9 +56,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            0.5
+            1.1,
+            0.15,
+            0.25
           ]
         },
         "MeshRenderer": {
@@ -75,18 +75,17 @@
             0.25
           ]
         }
-      },
-      "parent": "stair_root"
+      }
     },
     {
-      "id": "stair_3",
-      "name": "Stair_Step_3",
+      "id": "s3",
+      "name": "Step_3",
       "components": {
         "Transform": {
           "position": [
             0,
             0.75,
-            0.9
+            1.15
           ],
           "rotation": [
             0,
@@ -94,9 +93,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            0.5
+            1.1,
+            0.15,
+            0.25
           ]
         },
         "MeshRenderer": {
@@ -113,18 +112,17 @@
             0.25
           ]
         }
-      },
-      "parent": "stair_root"
+      }
     },
     {
-      "id": "stair_4",
-      "name": "Stair_Step_4",
+      "id": "s4",
+      "name": "Step_4",
       "components": {
         "Transform": {
           "position": [
             0,
             1.05,
-            1.35
+            1.6
           ],
           "rotation": [
             0,
@@ -132,9 +130,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            0.5
+            1.1,
+            0.15,
+            0.25
           ]
         },
         "MeshRenderer": {
@@ -151,18 +149,17 @@
             0.25
           ]
         }
-      },
-      "parent": "stair_root"
+      }
     },
     {
-      "id": "stair_5",
-      "name": "Stair_Step_5",
+      "id": "s5",
+      "name": "Step_5",
       "components": {
         "Transform": {
           "position": [
             0,
             1.35,
-            1.8
+            2.05
           ],
           "rotation": [
             0,
@@ -170,9 +167,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            0.5
+            1.1,
+            0.15,
+            0.25
           ]
         },
         "MeshRenderer": {
@@ -189,18 +186,17 @@
             0.25
           ]
         }
-      },
-      "parent": "stair_root"
+      }
     },
     {
-      "id": "stair_6",
-      "name": "Stair_Landing",
+      "id": "s6",
+      "name": "Landing",
       "components": {
         "Transform": {
           "position": [
             0,
             1.65,
-            2.55
+            2.8
           ],
           "rotation": [
             0,
@@ -208,9 +204,9 @@
             0
           ],
           "scale": [
-            2.2,
-            0.3,
-            1.1
+            1.1,
+            0.15,
+            0.55
           ]
         },
         "MeshRenderer": {
@@ -227,8 +223,81 @@
             0.55
           ]
         }
-      },
-      "parent": "stair_root"
+      }
+    },
+    {
+      "id": "rail_l",
+      "name": "Stringer_L",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.14,
+            0.9,
+            1.4
+          ],
+          "rotation": [
+            -31,
+            0,
+            0
+          ],
+          "scale": [
+            0.04,
+            0.18,
+            1.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.04,
+            0.18,
+            1.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "rail_r",
+      "name": "Stringer_R",
+      "components": {
+        "Transform": {
+          "position": [
+            1.14,
+            0.9,
+            1.4
+          ],
+          "rotation": [
+            -31,
+            0,
+            0
+          ],
+          "scale": [
+            0.04,
+            0.18,
+            1.55
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.04,
+            0.18,
+            1.55
+          ]
+        }
+      }
     }
   ]
 }
