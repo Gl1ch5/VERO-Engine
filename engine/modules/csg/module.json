@@ -1,0 +1,7 @@
+{
+  "name": "csg",
+  "version": "0.6.1",
+  "description": "Constructive Solid Geometry (Godot-style BSP-CSG: CSGBox, CSGCylinder, CSGSphere, CSGTorus, CSGPolygon, CSGCombiner, Union/Subtraction/Intersection, Jolt MeshShape, GLB bake)",
+  "author": "VERO Engine Team",
+  "apiVersion": "0.6.1"
+}

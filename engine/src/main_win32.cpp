@@ -39,6 +39,8 @@
 #include "save_system.hpp"
 #include "export_build.hpp"
 #include "vero_studio_ui.hpp"
+#include "../modules/csg/csg_module.hpp"
+#include "blockout_meshes.hpp"
 #include "../third_party/imguizmo/ImGuizmo.h" 
 #include <filesystem>
 
@@ -285,347 +287,198 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
+
     if (!g_cliPlayMode && g_ecsPtr && g_projPtr) {
-        g_studioState.fps = smoothFps;
-        g_studioState.gpuMs = smoothMs;
+        static bool s_callbacksBound = false;
+        static bool s_altDupTriggered = false;
+        if (!s_callbacksBound) {
+            s_callbacksBound = true;
+            g_studioState.onSaveScene = []() { g_requestSaveScene = true; };
+            g_studioState.onUndo      = []() { g_requestUndo = true; };
+            g_studioState.onRedo      = []() { g_requestRedo = true; };
+            g_studioState.onPlay      = []() { g_requestPlay = true; };
+            g_studioState.onPause     = []() { g_requestPause = true; };
+            g_studioState.onStop      = []() { g_requestStop = true; };
+            g_studioState.onPushUndoSnapshot = [](const std::string& label) {
+                if (g_ecsPtr && g_projPtr) g_undoStack.pushUndo(label, g_projPtr->serializeVSceneString(*g_ecsPtr));
+            };
+            g_studioState.onViewportResized = [&renderer](int w, int h) {
+                renderer.resizeViewport(uint32_t(std::max(64, w)), uint32_t(std::max(64, h)));
+            };
+            g_studioState.onSaveWorldEnvToVenv = [&scene](const std::string& dst) {
+                if (g_projPtr && g_projPtr->saveVEnv(dst, scene.env)) {
+                    VERO_LOG_INFO("ENV", "Saved WorldEnvironment to %s", dst.c_str());
+                }
+            };
+            g_studioState.onSpawnPrimitive = [](const std::string& typeName, const Vec3& pos) {
+                if (!g_ecsPtr || !g_projPtr) return;
+                g_undoStack.pushUndo("Spawn " + typeName, g_projPtr->serializeVSceneString(*g_ecsPtr));
+                auto& ne = g_ecsPtr->createEntity(typeName);
+                ne.transform.position = pos;
+                if (typeName == "WorldEnvironment") {
+                    ne.worldEnv.enabled = true;
+                    ne.worldEnv.isActive = true;
+                } else if (typeName == "EnvironmentVolume") {
+                    ne.envVolume.enabled = true;
+                } else if (typeName == "PlayerStart") {
+                    ne.playerStart.enabled = true;
+                } else if (typeName.rfind("CSG", 0) == 0) {
+                    ne.csg.enabled = true;
+                    ne.csg.shape = typeName;
+                    ne.csg.operation = "Union";
+                    ne.csg.useCollision = true;
+                    ne.csg.dirty = true;
+                    ne.material.enabled = true;
+                    ne.material.materialPath = "engine://dev_materials/vero_grid_light.vmat";
+                } else if (typeName == "FluidVolume") {
+                    ne.fluidVolume.enabled = true;
+                } else if (typeName == "AudioSource") {
+                    ne.audioSource.enabled = true;
+                } else if (typeName == "RopeXPBD") {
+                    ne.rope.enabled = true;
+                } else if (typeName == "ClothXPBD") {
+                    ne.cloth.enabled = true;
+                } else if (typeName == "Light") {
+                    ne.light.enabled = true;
+                } else if (typeName == "Camera") {
+                    ne.camera.enabled = true;
+                } else if (typeName != "Empty") {
+                    ne.meshRenderer.enabled = true;
+                    ne.meshRenderer.primitive = typeName;
+                    ne.material.enabled = true;
+                    ne.material.materialPath = vero::blockout::defaultDevMaterialForBlockout(typeName);
+                    ne.collider.enabled = true;
+                    ne.collider.shape = "box";
+                    ne.collider.halfExtents = {0.5f, 0.5f, 0.5f};
+                }
+                g_studioState.selectedEntityId = ne.id;
+                g_ecsPtr->dirty = true;
+                g_ecsPtr->dirtyFlags.setAll();
+            };
+            g_studioState.onBakeCsgToStaticMesh = [](uint32_t entityId) {
+                if (!g_ecsPtr || !g_projPtr) return;
+                auto* ent = g_ecsPtr->findById(entityId);
+                if (!ent || !ent->csg.enabled) return;
+                g_ecsPtr->updateHierarchyTransforms();
+                vero::csg::CsgModule csgMod;
+                auto baked = csgMod.evaluateHierarchy(*g_ecsPtr, *ent);
+                std::string relOut = "models/csg_" + ent->uid + ".glb";
+                std::string absOut = g_projPtr->resolveProjectPath(relOut);
+                if (vero::csg::bakeMeshToGlb(baked, absOut)) {
+                    ent->csg.bakedMeshPath = relOut;
+                    ent->csg.enabled = false;
+                    ent->meshRenderer.enabled = true;
+                    ent->meshRenderer.primitive = "mesh";
+                    ent->meshRenderer.meshPath = relOut;
+                    g_ecsPtr->dirty = true;
+                    VERO_LOG_INFO("CSG", "Baked CSG entity '%s' to %s (%zu verts)", ent->name.c_str(), relOut.c_str(), baked.vertices.size());
+                }
+            };
+            g_studioState.onSpawnPrefab = [](const std::string& prefabUri) {
+                if (!g_ecsPtr || !g_projPtr) return;
+                g_undoStack.pushUndo("Spawn Prefab", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                std::string resolved = g_projPtr->resolveProjectPath(prefabUri);
+                auto& ne = g_ecsPtr->createEntity(std::filesystem::path(prefabUri).stem().string());
+                ne.prefabPath = prefabUri;
+                ne.transform.position = {0.0f, 1.0f, 0.0f};
+                ne.meshRenderer.enabled = true;
+                ne.meshRenderer.primitive = "box";
+                ne.material.enabled = true;
+                ne.material.materialPath = "engine://dev_materials/vero_grid_slate.vmat";
+                ne.collider.enabled = true;
+                g_studioState.selectedEntityId = ne.id;
+                g_ecsPtr->dirty = true;
+                VERO_LOG_INFO("STUDIO", "Spawned prefab %s (%s)", prefabUri.c_str(), resolved.c_str());
+            };
+        }
+
+        // Feed real Vulkan Path Tracing viewport texture + real vkCmdWriteTimestamp timings
+        g_studioState.viewportTexture = renderer.getViewportTextureId();
+        g_studioState.gpuTimings.grassTlasMs = renderer.gpuTimings.grassTlasMs;
+        g_studioState.gpuTimings.fluidMs     = renderer.gpuTimings.fluidMs;
+        g_studioState.gpuTimings.gbufferMs   = renderer.gpuTimings.gbufferMs;
+        g_studioState.gpuTimings.pathtraceMs = renderer.gpuTimings.pathtraceMs;
+        g_studioState.gpuTimings.volFogMs    = renderer.gpuTimings.volFogMs;
+        g_studioState.gpuTimings.reconMs     = renderer.gpuTimings.reconMs;
+        g_studioState.gpuTimings.vfxMs       = renderer.gpuTimings.vfxMs;
+        g_studioState.gpuTimings.postMs      = renderer.gpuTimings.postMs;
+        g_studioState.gpuTimings.totalGpuMs  = renderer.gpuTimings.totalGpuMs;
+        g_studioState.gpuTimings.fps = smoothFps;
+        g_studioState.gpuTimings.cpuMs = smoothMs;
+
+        // Keyboard shortcuts: Ctrl+D (duplicate), Del (delete), F (focus selected)
+        ImGuiIO& io = ImGui::GetIO();
+        if (!io.WantTextInput && g_studioState.selectedEntityId != 0) {
+            if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D)) {
+                g_undoStack.pushUndo("Duplicate Entity", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                if (auto* dup = g_ecsPtr->duplicateEntity(g_studioState.selectedEntityId)) {
+                    g_studioState.selectedEntityId = dup->id;
+                }
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_Delete)) {
+                g_undoStack.pushUndo("Delete Entity", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                if (auto* ent = g_ecsPtr->findById(g_studioState.selectedEntityId)) {
+                    ent->active = false;
+                    g_studioState.selectedEntityId = 0;
+                    g_ecsPtr->dirty = true;
+                }
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_F) && g_playState != PlayState::Playing) {
+                if (auto* ent = g_ecsPtr->findById(g_studioState.selectedEntityId)) {
+                    Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
+                    player.feetPos = ent->transform.position - fwd * 4.5f;
+                }
+            }
+        }
+
+        // Draw ImGuizmo (with Alt+Drag duplicate + Ctrl grid snap) ON TOP of Viewport image
+        g_studioState.onViewportOverlayDraw = [&](ImVec2 vpMin, ImVec2 vpMax) {
+            if (g_playState == PlayState::Playing || g_studioState.selectedEntityId == 0) return;
+            auto* sel = g_ecsPtr->findById(g_studioState.selectedEntityId);
+            if (!sel || !sel->active) return;
+
+            float vpW = std::max(1.0f, vpMax.x - vpMin.x);
+            float vpH = std::max(1.0f, vpMax.y - vpMin.y);
+            ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+            ImGuizmo::SetRect(vpMin.x, vpMin.y, vpW, vpH);
+
+            Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
+            Vec3 rightV = aether::normalize(aether::cross(fwd, {0, 1, 0}));
+            Vec3 upV = aether::cross(rightV, fwd);
+            Mat4 viewM = Mat4::viewMatrix(player.feetPos + Vec3{0.0f, 1.65f, 0.0f}, rightV, upV, fwd);
+            Mat4 projM = Mat4::projMatrix(std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f), vpW / vpH, 0.05f, 300.0f);
+            Mat4 modelM = sel->transform.computeLocalMatrix();
+
+            ImGuizmo::MODE gMode = (g_studioState.gizmoMode == 0) ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+            float snapVals[3] = {g_studioState.snapStep, g_studioState.snapStep, g_studioState.snapStep};
+            const float* snapPtr = ImGui::GetIO().KeyCtrl ? snapVals : nullptr;
+
+            // Alt + Drag: duplicate selected entity (and children) immediately on gizmo drag start
+            if (ImGuizmo::IsUsing() && ImGui::GetIO().KeyAlt && !s_altDupTriggered) {
+                s_altDupTriggered = true;
+                g_undoStack.pushUndo("Alt+Drag Duplicate " + sel->name, g_projPtr->serializeVSceneString(*g_ecsPtr));
+                if (auto* dup = g_ecsPtr->duplicateEntity(sel->id)) {
+                    g_studioState.selectedEntityId = dup->id;
+                    sel = dup;
+                }
+            }
+            if (!ImGuizmo::IsUsing()) s_altDupTriggered = false;
+
+            if (ImGuizmo::Manipulate(viewM.m, projM.m, g_gizmoOp, gMode, modelM.m, nullptr, snapPtr)) {
+                float t[3], r[3], sc[3];
+                ImGuizmo::DecomposeMatrixToComponents(modelM.m, t, r, sc);
+                sel->transform.position = {t[0], t[1], t[2]};
+                sel->transform.rotationEulerDeg = {r[0], r[1], r[2]};
+                sel->transform.scale = {std::max(0.01f, sc[0]), std::max(0.01f, sc[1]), std::max(0.01f, sc[2])};
+                if (sel->csg.enabled) sel->csg.dirty = true;
+                g_ecsPtr->dirty = true;
+            }
+        };
+
         vero::VeroStudioUI::renderFrame(g_studioState, *g_ecsPtr, scene, *g_projPtr, g_undoStack, g_sequencer, ImGui::GetTime());
     }
 
-    ImGui::SetNextWindowPos(ImVec2(18, 18), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(410, 640), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("VERO Engine v0.6.1 — Studio Inspector [F11]", &g_imguiOpen)) {
-        // Editor Toolbar: Play / Pause / Stop / Save / Undo / Redo / Gizmo
-        if (ImGui::Button(g_playState == PlayState::Playing ? "Playing" : "Play")) g_requestPlay = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Pause")) g_requestPause = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Stop")) g_requestStop = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Save (Ctrl+S)")) g_requestSaveScene = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Undo")) g_requestUndo = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Redo")) g_requestRedo = true;
-        ImGui::SameLine();
-        if (ImGui::Button("Benchmark")) g_requestBenchmark = true;
-        ImGui::Checkbox("Debug Draw", &g_debugDraw.enabled);
-        ImGui::SameLine();
-        ImGui::Checkbox("Show Colliders", &g_debugDraw.showColliders);
-        if (ImGui::RadioButton("Move [W]", g_gizmoOp == ImGuizmo::TRANSLATE)) g_gizmoOp = ImGuizmo::TRANSLATE;
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Rotate [E]", g_gizmoOp == ImGuizmo::ROTATE)) g_gizmoOp = ImGuizmo::ROTATE;
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Scale [R]", g_gizmoOp == ImGuizmo::SCALE)) g_gizmoOp = ImGuizmo::SCALE;
-        ImGui::Separator();
-
-        if (ImGui::CollapsingHeader("Procedural Skybox (Nishita / Rayleigh+Mie)", ImGuiTreeNodeFlags_DefaultOpen)) {
-            int modeIdx = (scene.env.sky.skyMode == "hdri") ? 1 : 0;
-            const char* modes[] = {"Procedural (Nishita)", "HDRI Map"};
-            if (ImGui::Combo("Sky Mode", &modeIdx, modes, 2)) {
-                scene.env.sky.skyMode = (modeIdx == 1) ? "hdri" : "procedural";
-                scene.environmentDirty = true;
-            }
-            if (ImGui::SliderFloat("Sun Elevation", &scene.env.sky.sunElevationDeg, -5.0f, 89.0f)) {
-                scene.env.sunDir = scene.env.sky.computeSunDirection();
-            }
-            if (ImGui::SliderFloat("Sun Azimuth", &scene.env.sky.sunAzimuthDeg, 0.0f, 360.0f)) {
-                scene.env.sunDir = scene.env.sky.computeSunDirection();
-            }
-            if (ImGui::SliderFloat("Sun Intensity", &scene.env.sky.sunIntensity, 0.1f, 20.0f)) {
-                scene.env.sunIntensity = scene.env.sky.sunIntensity;
-            }
-            ImGui::SliderFloat("Turbidity", &scene.env.sky.turbidity, 1.0f, 10.0f);
-            ImGui::ColorEdit3("Sun Color", &scene.env.sky.sunColor.x);
-            scene.env.sunColor = scene.env.sky.sunColor;
-            ImGui::ColorEdit3("Ground Albedo", &scene.env.sky.groundAlbedo.x);
-        }
-
-        if (ImGui::CollapsingHeader("Physical Camera & Post-Processing")) {
-            ImGui::Checkbox("Physical Camera (ISO/Aperture/Shutter)", &scene.env.physCam.enabled);
-            if (scene.env.physCam.enabled) {
-                ImGui::SliderFloat("ISO", &scene.env.physCam.iso, 50.0f, 6400.0f);
-                ImGui::SliderFloat("Aperture (f/)", &scene.env.physCam.aperture, 1.4f, 22.0f);
-                float invShutter = 1.0f / std::max(scene.env.physCam.shutterSpeed, 1e-4f);
-                if (ImGui::SliderFloat("Shutter (1/s)", &invShutter, 15.0f, 4000.0f)) {
-                    scene.env.physCam.shutterSpeed = 1.0f / invShutter;
-                }
-                ImGui::Text("Computed EV100: %.2f", scene.env.physCam.computeEV100());
-            }
-            ImGui::Checkbox("Bloom", &scene.env.postToggles.bloomEnabled);
-            ImGui::SameLine();
-            ImGui::Checkbox("Vignette", &scene.env.postToggles.vignetteEnabled);
-            ImGui::SameLine();
-            ImGui::Checkbox("Chromatic Ab.", &scene.env.postToggles.chromaticAbEnabled);
-            ImGui::Checkbox("Film Grain", &scene.env.postToggles.filmGrainEnabled);
-            ImGui::SameLine();
-            ImGui::Checkbox("Lens Distortion", &scene.env.postToggles.lensDistortEnabled);
-            if (scene.env.postToggles.vignetteEnabled) ImGui::SliderFloat("Vignette Str", &scene.env.postToggles.vignetteStrength, 0.0f, 1.0f);
-            if (scene.env.postToggles.filmGrainEnabled) ImGui::SliderFloat("Film Grain Str", &scene.env.postToggles.filmGrainStrength, 0.0f, 0.15f);
-        }
-
-        if (ImGui::CollapsingHeader("Console (Engine & QuickJS Logs)")) {
-            if (ImGui::Button("Clear Console")) vero::Logger::instance().clear();
-            ImGui::BeginChild("VeroConsoleScroll", ImVec2(0, 140), true);
-            auto logs = vero::Logger::instance().getEntries(128);
-            for (const auto& le : logs) {
-                ImVec4 col(0.85f, 0.87f, 0.90f, 1.0f);
-                if (le.level == vero::LogLevel::Warn)  col = ImVec4(1.0f, 0.82f, 0.30f, 1.0f);
-                if (le.level == vero::LogLevel::Error) col = ImVec4(1.0f, 0.35f, 0.35f, 1.0f);
-                ImGui::TextColored(col, "[%s][%s] %s", le.timestamp.c_str(), le.category.c_str(), le.message.c_str());
-            }
-            ImGui::EndChild();
-        }
-        // ---- Telemetry & Display ----
-        ImGui::Text("GPU: %s", renderer.gpuName.c_str());
-        ImGui::Text("FPS: %.1f (%.2f ms) | RT: %s", smoothFps, smoothMs,
-                    renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH");
-        ImGui::Text("Resolution: %ux%u -> %ux%u",
-                    renderer.renderW, renderer.renderH, renderer.displayW, renderer.displayH);
-
-        if (ImGui::Button(g_isFullscreen ? "Exit Borderless Fullscreen (Alt+Enter)" : "Borderless Fullscreen (Alt+Enter)", ImVec2(-1, 0))) {
-            g_toggleFullscreen = true;
-        }
-        ImGui::Separator();
-
-        // ---- Path Tracing & DLSS RR ----
-        if (ImGui::CollapsingHeader("Path Tracing & DLSS Ray Reconstruction", ImGuiTreeNodeFlags_DefaultOpen)) {
-            const char* recItems[] = {"DLSS RR", "SVGF", "Off (Raw PT)"};
-            int recIdx = int(renderer.reconstructMode);
-            if (ImGui::Combo("Reconstruct", &recIdx, recItems, 3)) {
-                renderer.setReconstructMode(static_cast<ReconstructMode>(recIdx));
-            }
-
-            const char* dlssItems[] = {"DLAA (100%)", "Quality", "Balanced", "Performance", "Ultra Perf"};
-            int dlssIdx = int(renderer.sl.dlssMode);
-            if (ImGui::Combo("DLSS Mode", &dlssIdx, dlssItems, 5)) {
-                renderer.setDlssMode(static_cast<DlssMode>(dlssIdx));
-            }
-
-            const char* presetItems[] = {"Default", "Preset D", "Preset E", "Preset F"};
-            int presetIdx = int(renderer.rrPreset);
-            if (ImGui::Combo("RR Preset", &presetIdx, presetItems, 4)) {
-                renderer.setRrPreset(static_cast<RrPreset>(presetIdx));
-            }
-
-            const char* reflexItems[] = {"Off", "On", "On + Boost"};
-            int reflexIdx = int(renderer.sl.reflexMode);
-            if (ImGui::Combo("NVIDIA Reflex", &reflexIdx, reflexItems, 3)) {
-                renderer.setReflexMode(static_cast<ReflexMode>(reflexIdx));
-            }
-
-            int spp = renderer.ptSpp;
-            if (ImGui::SliderInt("Samples / Pixel (SPP)", &spp, 1, 8)) {
-                renderer.setPtSpp(spp);
-            }
-            int bnc = renderer.ptBounces;
-            if (ImGui::SliderInt("Max Bounces", &bnc, 1, 4)) {
-                renderer.setPtBounces(bnc);
-            }
-
-            if (ImGui::Checkbox("Enable Jitter (Halton Subpixel)", &renderer.enableJitter)) {
-                renderer.frameIndex = 0;
-            }
-            ImGui::SameLine();
-            ImGui::TextDisabled("(?)");
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Diagnostic toggle: zeros both shader ray jitter and sl::Constants::jitterOffset.");
-            }
-
-            const char* aovItems[] = {"0: Beauty", "1: GI", "2: Reflections", "3: AO", "4: Normals", "5: Albedo", "6: Direct"};
-            int dbg = 0;
-            {
-                std::lock_guard<std::mutex> lk(scene.mtx);
-                dbg = scene.env.debugMode;
-            }
-            if (ImGui::Combo("AOV Debug View", &dbg, aovItems, 7)) {
-                std::lock_guard<std::mutex> lk(scene.mtx);
-                scene.env.debugMode = dbg;
-            }
-        }
-
-        // ---- Mini-ReShade: Tone Mapping, Exposure, Auto-Exposure, 3D LUT ----
-        if (ImGui::CollapsingHeader("Mini-ReShade (Color Grading & LUT)", ImGuiTreeNodeFlags_DefaultOpen)) {
-            const char* tmItems[] = {"AgX", "ACES Filmic", "Khronos PBR Neutral", "Reinhard"};
-            int tmIdx = int(renderer.colorGrading.toneMapMode);
-            if (ImGui::Combo("Tone Mapping", &tmIdx, tmItems, 4)) {
-                renderer.colorGrading.toneMapMode = static_cast<ToneMapMode>(tmIdx);
-            }
-
-            ImGui::SliderFloat("Manual Exposure (EV)", &renderer.colorGrading.manualEV, -4.0f, 4.0f, "%+.2f EV");
-            {
-                std::lock_guard<std::mutex> lk(scene.mtx);
-                ImGui::SliderFloat("Base Exposure", &scene.env.exposure, 0.25f, 2.50f, "%.2f");
-                ImGui::SliderFloat("Bloom Strength", &scene.env.bloomStrength, 0.0f, 1.0f, "%.2f");
-            }
-
-            ImGui::Checkbox("Auto-Exposure (Compute Histogram)", &renderer.colorGrading.autoExposure);
-            if (renderer.colorGrading.autoExposure) {
-                ImGui::Indent(12.0f);
-                ImGui::Text("Live Adapted Exp: %.3fx | Avg Lum: %.4f",
-                            renderer.getAdaptedExposure(), renderer.getAvgLuminance());
-                ImGui::SliderFloat("Adapt Speed Up", &renderer.colorGrading.adaptSpeedUp, 0.1f, 8.0f, "%.2f");
-                ImGui::SliderFloat("Adapt Speed Down", &renderer.colorGrading.adaptSpeedDown, 0.1f, 8.0f, "%.2f");
-                ImGui::SliderFloat("Min EV", &renderer.colorGrading.minEV, -6.0f, 0.0f, "%.1f EV");
-                ImGui::SliderFloat("Max EV", &renderer.colorGrading.maxEV, 0.0f, 8.0f, "%.1f EV");
-                ImGui::SliderFloat("Target Grey Key", &renderer.colorGrading.targetLuminance, 0.05f, 0.45f, "%.2f");
-                ImGui::Unindent(12.0f);
-            }
-
-            ImGui::Separator();
-            // 3D LUT Selector
-            std::string curLutName = "None (Identity)";
-            if (renderer.colorGrading.selectedLutIndex > 0 &&
-                renderer.colorGrading.selectedLutIndex <= int(renderer.lutFiles.size())) {
-                const std::string& p = renderer.lutFiles[renderer.colorGrading.selectedLutIndex - 1];
-                size_t sl = p.find_last_of("/\\");
-                curLutName = (sl != std::string::npos) ? p.substr(sl + 1) : p;
-            }
-            if (ImGui::BeginCombo("3D LUT (.cube)", curLutName.c_str())) {
-                bool sel0 = (renderer.colorGrading.selectedLutIndex == 0);
-                if (ImGui::Selectable("None (Identity)", sel0)) {
-                    renderer.loadLut3D(0);
-                }
-                for (int i = 0; i < int(renderer.lutFiles.size()); ++i) {
-                    const std::string& p = renderer.lutFiles[i];
-                    size_t sl = p.find_last_of("/\\");
-                    std::string fn = (sl != std::string::npos) ? p.substr(sl + 1) : p;
-                    bool sel = (renderer.colorGrading.selectedLutIndex == i + 1);
-                    if (ImGui::Selectable(fn.c_str(), sel)) {
-                        renderer.loadLut3D(i + 1);
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Rescan")) {
-                renderer.scanLutDirectory();
-            }
-            ImGui::SliderFloat("LUT Intensity", &renderer.colorGrading.lutIntensity, 0.0f, 1.0f, "%.2f");
-        }
-
-        // ---- Pool Water Settings ----
-        if (ImGui::CollapsingHeader("Pool Water (Pure Dielectric PT)")) {
-            ImGui::SliderFloat("Wave Amplitude", &renderer.waterSettings.waveAmp, 0.005f, 0.080f, "%.3f");
-            ImGui::SliderFloat("Wave Speed", &renderer.waterSettings.waveSpeed, 0.0f, 3.0f, "%.2f");
-            ImGui::SliderFloat("Beer-Lambert Absorption", &renderer.waterSettings.absorptionScale, 0.2f, 3.0f, "%.2f");
-            ImGui::SliderFloat("Caustics Strength", &renderer.waterSettings.causticStrength, 0.0f, 3.0f, "%.2f");
-        }
-
-        // ---- ECS Entity Tree & Component Inspector ----
-        if (g_veroEcs && ImGui::CollapsingHeader("ECS Scene Hierarchy & Inspector", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (ImGui::Button("+ Add Entity")) {
-                auto& ne = g_veroEcs->createEntity("NewEntity");
-                ne.meshRenderer.enabled = true;
-                ne.material.enabled = true;
-                g_selectedEntityIdx = int(g_veroEcs->entities.size()) - 1;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Hot-Reload JS/C++ (F5)")) {
-                g_hotReloadScripts = true;
-                g_reloadShaders = true;
-            }
-            if (g_veroProj) {
-                ImGui::SameLine();
-                if (ImGui::Button("Save .vscene")) {
-                    std::string sErr;
-                    g_veroProj->saveVScene("", *g_veroEcs, sErr);
-                }
-            }
-            ImGui::BeginChild("EcsList", ImVec2(0, 120), true);
-            for (int i = 0; i < int(g_veroEcs->entities.size()); ++i) {
-                const auto& ent = g_veroEcs->entities[i];
-                std::string label = ent.name + " [" + ent.uid + "]";
-                if (ImGui::Selectable(label.c_str(), g_selectedEntityIdx == i)) {
-                    g_selectedEntityIdx = i;
-                }
-            }
-            ImGui::EndChild();
-            if (g_selectedEntityIdx >= 0 && g_selectedEntityIdx < int(g_veroEcs->entities.size())) {
-                auto& ent = g_veroEcs->entities[g_selectedEntityIdx];
-                ImGui::Text("Selected: %s (id=%u)", ent.name.c_str(), ent.id);
-                if (ImGui::DragFloat3("Position", &ent.transform.position.x, 0.05f)) g_veroEcs->dirty = true;
-                if (ImGui::DragFloat3("Rotation", &ent.transform.rotationEulerDeg.x, 0.5f)) { ent.transform.syncQuatFromEuler(); g_veroEcs->dirty = true; }
-                if (ImGui::DragFloat3("Scale", &ent.transform.scale.x, 0.05f)) g_veroEcs->dirty = true;
-                if (ent.material.enabled) {
-                    if (ImGui::ColorEdit3("Albedo", &ent.material.albedo.x)) g_veroEcs->dirty = true;
-                    if (ImGui::SliderFloat("Roughness", &ent.material.roughness, 0.02f, 1.0f)) g_veroEcs->dirty = true;
-                    if (ImGui::SliderFloat("Metallic", &ent.material.metallic, 0.0f, 1.0f)) g_veroEcs->dirty = true;
-                }
-                if (ent.rigidBody.enabled) {
-                    ImGui::Checkbox("Use Jolt Physics", &ent.rigidBody.useJolt);
-                    ImGui::DragFloat("Mass", &ent.rigidBody.mass, 0.1f, 0.01f, 500.0f);
-                }
-                if (ent.rope.enabled) {
-                    ImGui::Text("XPBD Rope: %d segs, %d substeps", ent.rope.segmentCount, ent.rope.substeps);
-                }
-                if (ent.script.enabled) {
-                    ImGui::Text("Script JS: %s | C++: %s", ent.script.jsPath.c_str(), ent.script.cppClassName.c_str());
-                }
-            }
-        }
-
-        // ---- GPU Profiler (VkQueryPool Timestamps) ----
-        if (ImGui::CollapsingHeader("GPU Profiler (ms/pass)", ImGuiTreeNodeFlags_DefaultOpen)) {
-            const auto& gt = renderer.gpuTimings;
-            ImGui::Text("Total GPU: %.2f ms  (FPS: %.1f)", gt.totalGpuMs, smoothFps);
-            ImGui::BulletText("Grass Refit + TLAS : %.2f ms  (%u clusters)", gt.grassTlasMs, renderer.rtAccel.lastActiveGrassInstances);
-            ImGui::BulletText("Pure Path Tracing  : %.2f ms", gt.pathtraceMs);
-            ImGui::BulletText("G-Buffer + Decals  : %.2f ms", gt.gbufferMs);
-            ImGui::BulletText("Path Tracing       : %.2f ms", gt.pathtraceMs);
-            ImGui::BulletText("Volumetric Fog 1/2 : %.2f ms", gt.volFogMs);
-            ImGui::BulletText("DLSS-RR / SVGF     : %.2f ms", gt.reconMs);
-            ImGui::BulletText("VFX Particles      : %.2f ms", gt.vfxMs);
-            ImGui::BulletText("Post + Mini-ReShade: %.2f ms", gt.postMs);
-        }
-
-        // ---- Volumetric Fog / God Rays ----
-        if (ImGui::CollapsingHeader("Volumetric Fog & God Rays")) {
-            ImGui::Checkbox("Enable Volumetric Fog", &renderer.vfxSettings.fogEnabled);
-            ImGui::SliderFloat("Fog Density", &renderer.vfxSettings.fogDensity, 0.0f, 0.08f, "%.4f");
-            ImGui::SliderFloat("Anisotropy (g)", &renderer.vfxSettings.fogAnisotropy, -0.5f, 0.92f, "%.2f");
-            ImGui::SliderInt("Ray-March Steps", &renderer.vfxSettings.fogSteps, 8, 16);
-            ImGui::SliderFloat("Fog Intensity", &renderer.vfxSettings.fogIntensity, 0.0f, 2.0f, "%.2f");
-        }
-
-        // ---- Grass / Wind / Scatter ----
-        if (ImGui::CollapsingHeader("Grass, Wind & Scatter (BLAS Refit)")) {
-            ImGui::Checkbox("Enable Grass Scatter", &renderer.scatterSystem.enabled);
-            ImGui::SliderFloat("Grass Radius (m)", &renderer.scatterSystem.grassMaxDist, 10.0f, 28.0f, "%.1f m");
-            ImGui::SliderFloat("Wind Strength", &renderer.scatterSystem.windStrength, 0.0f, 0.35f, "%.3f");
-            ImGui::SliderFloat("Wind Speed", &renderer.scatterSystem.windSpeed, 0.0f, 5.0f, "%.2f");
-            ImGui::Text("Active Clusters in TLAS (0x04): %u / %zu",
-                        renderer.rtAccel.lastActiveGrassInstances, renderer.scatterSystem.instances.size());
-        }
-
-        // ---- OBB Projected Decals ----
-        if (ImGui::CollapsingHeader("OBB Projected Decals")) {
-            ImGui::Checkbox("Enable OBB Decals", &renderer.decalSystem.enabled);
-            ImGui::SliderFloat("Decal Opacity", &renderer.decalSystem.globalOpacity, 0.0f, 1.5f, "%.2f");
-            ImGui::Text("Active Decals: %u (puddles get true PT reflections)", renderer.lastDecalCount);
-        }
-
-        // ---- Rasterized Billboard VFX Particles ----
-        if (ImGui::CollapsingHeader("VFX Billboard Particles")) {
-            ImGui::Checkbox("Enable Particles", &renderer.vfxSettings.particlesEnabled);
-            ImGui::SliderInt("Particle Count", &renderer.vfxSettings.particleCount, 0, 256);
-            ImGui::SliderFloat("Particle Size", &renderer.vfxSettings.particleSize, 0.01f, 0.15f, "%.3f");
-            ImGui::SliderFloat("Particle Opacity", &renderer.vfxSettings.particleOpacity, 0.0f, 1.0f, "%.2f");
-        }
-
-        // ---- Camera & Tools ----
-        if (ImGui::CollapsingHeader("Camera & Diagnostics")) {
-            ImGui::Checkbox("Idle Camera Breathing", &player.idleBreathing);
-            ImGui::Checkbox("Noclip Mode (V)", &player.noclip);
-            if (ImGui::Button("Reload Shaders (F5)")) {
-                g_reloadShaders = true;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Reset Accumulation")) {
-                renderer.frameIndex = 0;
-            }
-        }
-    }
-    ImGui::End();
     ImGui::Render();
     (void)hwnd;
 }
@@ -762,6 +615,7 @@ int main(int argc, char** argv) {
     auto vMod = std::make_unique<vero::VehicleArcadeModule>();
     g_vehicleMod = vMod.get();
     g_modules.registerModule(std::move(vMod));
+    g_modules.registerModule(std::make_unique<vero::csg::CsgModule>());
     vero::ModuleContext modCtx{&ecs, &g_inputSys, 1.0f / 60.0f, 0.0};
     g_modules.initAll(modCtx);
 
@@ -1222,13 +1076,27 @@ int main(int argc, char** argv) {
         if (g_requestPlay && g_playState != PlayState::Playing) {
             g_requestPlay = false;
             if (g_playState == PlayState::Stopped) g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
+            // Locate primary PlayerStart (fallback: current editor camera position)
+            const vero::Entity* spawnEnt = nullptr;
+            for (const auto& e : ecs.entities) {
+                if (e.active && e.playerStart.enabled) {
+                    if (!spawnEnt || e.playerStart.isPrimary) spawnEnt = &e;
+                }
+            }
+            if (spawnEnt) {
+                player.feetPos = spawnEnt->transform.position;
+                player.yaw = spawnEnt->transform.rotationEulerDeg.y * 3.14159265f / 180.0f;
+            }
+            player.noclip = (scene.gameMode == aether::GameMode::FreeCam);
+            setMouseCapture(hwnd, true);
             g_playState = PlayState::Playing;
-            VERO_LOG_INFO("EDITOR", "Entered Play Mode");
+            VERO_LOG_INFO("EDITOR", "Entered Play Mode (%s)", aether::gameModeToStr(scene.gameMode));
         }
         if (g_requestPause) { g_requestPause = false; g_playState = PlayState::Paused; }
         if (g_requestStop) {
             g_requestStop = false;
             g_playState = PlayState::Stopped;
+            setMouseCapture(hwnd, false);
             if (!g_playSnapshotJson.empty()) {
                 std::string rErr;
                 projectSys.loadVSceneFromString(g_playSnapshotJson, ecs, scene, rErr);

@@ -1,0 +1,75 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.1",
+  "name": "WallWindow",
+  "entities": [
+    {
+      "id": "wall_win_csg",
+      "name": "WallWindowRoot",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.75,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "CSG": {
+          "shape": "CSGBox",
+          "operation": "Union",
+          "size": [
+            4.0,
+            3.5,
+            0.35
+          ],
+          "useCollision": true,
+          "material": "engine://dev_materials/vero_grid_light.vmat"
+        }
+      }
+    },
+    {
+      "id": "wall_win_cut",
+      "name": "WindowCutout",
+      "parent": "wall_win_csg",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.15,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "CSG": {
+          "shape": "CSGBox",
+          "operation": "Subtraction",
+          "size": [
+            2.2,
+            1.5,
+            0.6
+          ],
+          "useCollision": false
+        }
+      }
+    }
+  ]
+}

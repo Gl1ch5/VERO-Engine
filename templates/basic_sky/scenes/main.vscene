@@ -1,56 +1,93 @@
 {
-  "format": "vero.vscene",
-  "version": "0.6.0",
-  "env": "scenes/default.venv",
+  "format": "vero-vscene",
+  "version": "0.6.1",
+  "name": "Basic Sky",
+  "gameMode": "FirstPerson",
+  "environment": "scenes/default.venv",
   "entities": [
     {
-      "id": "ent_camera_main",
-      "name": "MainCamera",
-      "active": true,
+      "id": "ent_world_env",
+      "name": "WorldEnvironment",
+      "parent": "",
       "components": {
         "Transform": {
           "position": [
-            0.0,
-            1.8,
-            5.5
+            0,
+            8,
+            0
           ],
           "rotation": [
-            -8.0,
-            0.0,
-            0.0
+            0,
+            0,
+            0
           ],
           "scale": [
-            1.0,
-            1.0,
-            1.0
+            1,
+            1,
+            1
           ]
         },
-        "Camera": {
-          "fov": 74.0,
-          "primary": true
+        "WorldEnvironment": {
+          "isActive": true,
+          "venvPath": "scenes/default.venv",
+          "skyMode": "hdri",
+          "hdriPath": "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+          "skyRotation": 0.45,
+          "skyIntensity": 1.2,
+          "sunElevation": 38.0,
+          "sunAzimuth": 135.0,
+          "sunIntensity": 4.2
         }
       }
     },
     {
-      "id": "ent_floor",
-      "name": "Floor_Grid",
-      "active": true,
+      "id": "ent_player_start",
+      "name": "PlayerStart",
+      "parent": "",
       "components": {
         "Transform": {
           "position": [
-            0.0,
-            -0.5,
-            0.0
+            0,
+            0.25,
+            3.0
           ],
           "rotation": [
-            0.0,
-            0.0,
-            0.0
+            0,
+            180,
+            0
           ],
           "scale": [
-            20.0,
+            1,
+            1,
+            1
+          ]
+        },
+        "PlayerStart": {
+          "tag": "default",
+          "isPrimary": true
+        }
+      }
+    },
+    {
+      "id": "ent_floor_40x40",
+      "name": "Floor_40x40",
+      "parent": "",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.25,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            40.0,
             0.5,
-            20.0
+            40.0
           ]
         },
         "MeshRenderer": {
@@ -59,56 +96,12 @@
         "Material": {
           "path": "engine://dev_materials/vero_grid_dark.vmat"
         },
-        "RigidBody": {
-          "motionType": "static"
-        },
         "Collider": {
           "shape": "box",
           "halfExtents": [
             20.0,
-            0.5,
+            0.25,
             20.0
-          ]
-        }
-      }
-    },
-    {
-      "id": "ent_ref_cube",
-      "name": "ReferenceCube_1M",
-      "active": true,
-      "components": {
-        "Transform": {
-          "position": [
-            0.0,
-            0.5,
-            0.0
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.5,
-            0.5,
-            0.5
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_blue.vmat"
-        },
-        "RigidBody": {
-          "motionType": "static"
-        },
-        "Collider": {
-          "shape": "box",
-          "halfExtents": [
-            0.5,
-            0.5,
-            0.5
           ]
         }
       }

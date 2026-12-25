@@ -1,6 +1,6 @@
 {
   "format": "vero.vmat",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "name": "vero_grid_green",
   "role": "Safe Zones / Nature Placeholders",
   "albedo": [
@@ -24,5 +24,14 @@
   ],
   "albedoTexture": "engine://dev_textures/vero_grid_green/albedo.png",
   "normalTexture": "engine://dev_textures/vero_grid_green/normal.png",
-  "roughnessTexture": "engine://dev_textures/vero_grid_green/roughness.png"
+  "roughnessTexture": "engine://dev_textures/vero_grid_green/roughness.png",
+  "surfaceType": "metal",
+  "acoustic": {
+    "absorption": [
+      0.08,
+      0.12,
+      0.18
+    ],
+    "transmission": 0.04
+  }
 }

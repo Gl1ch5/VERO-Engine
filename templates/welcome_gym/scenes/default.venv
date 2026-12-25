@@ -1,0 +1,46 @@
+{
+  "format": "vero-venv",
+  "version": "0.6.1",
+  "skyMode": "hdri",
+  "hdri": "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+  "skyRotation": 0.45,
+  "skyIntensity": 1.2,
+  "backgroundBlur": 0.0,
+  "sunElevation": 38.0,
+  "sunAzimuth": 135.0,
+  "sunIntensity": 4.2,
+  "sunColor": [
+    1.0,
+    0.96,
+    0.89
+  ],
+  "sunAngularSize": 0.54,
+  "turbidity": 2.6,
+  "tonemapper": 0,
+  "exposure": 1.0,
+  "autoExposure": true,
+  "contrast": 1.0,
+  "saturation": 1.0,
+  "bloomThreshold": 1.0,
+  "bloomIntensity": 0.08,
+  "bloomRadius": 0.65,
+  "fogDensity": 0.0022,
+  "fogColor": [
+    0.7,
+    0.77,
+    0.86
+  ],
+  "fogHeight": 9.0,
+  "rainIntensity": 0.0,
+  "wetness": 0.0,
+  "autoWetness": true,
+  "windDirection": [
+    0.8,
+    0.0,
+    0.6
+  ],
+  "windStrength": 2.4,
+  "giStrength": 1.15,
+  "ptBounces": 3,
+  "reflectionStrength": 1.0
+}

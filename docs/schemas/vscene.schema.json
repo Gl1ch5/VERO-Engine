@@ -64,6 +64,19 @@
           }
         }
       }
+    },
+    "gameMode": {
+      "type": "string",
+      "enum": [
+        "FirstPerson",
+        "Vehicle",
+        "FreeCam",
+        "Custom"
+      ]
+    },
+    "customGameModeScript": {
+      "type": "string"
     }
-  }
+  },
+  "version": "0.6.1"
 }

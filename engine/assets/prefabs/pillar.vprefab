@@ -1,0 +1,44 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.1",
+  "name": "Pillar",
+  "entities": [
+    {
+      "id": "pillar_col",
+      "name": "PillarColumn",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            2.0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.65,
+            4.0,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.325,
+            2.0,
+            0.325
+          ]
+        }
+      }
+    }
+  ]
+}

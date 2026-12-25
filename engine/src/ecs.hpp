@@ -285,6 +285,73 @@ struct AnimatorComponent {
     float crossfadeProgress = 1.0f;
 };
 
+struct WorldEnvironmentComponent {
+    bool enabled = false;
+    bool isActive = true;
+    std::string venvPath;
+    std::string skyMode = "hdri"; // "procedural" | "hdri"
+    std::string hdriPath = "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr";
+    float skyRotation = 0.45f;
+    float skyIntensity = 1.20f;
+    float backgroundBlur = 0.0f;
+    float sunElevation = 36.0f;
+    float sunAzimuth = 132.0f;
+    float sunIntensity = 4.2f;
+    Vec3  sunColor{1.0f, 0.96f, 0.89f};
+    float sunAngularSize = 0.54f;
+    int   tonemapper = 0; // 0=AgX, 1=ACES, 2=PBR Neutral, 3=Reinhard
+    float ev100 = 1.0f;
+    bool  autoExposure = true;
+    float contrast = 1.0f;
+    float saturation = 1.0f;
+    std::string lutPath;
+    float bloomThreshold = 1.0f;
+    float bloomIntensity = 0.08f;
+    float bloomRadius = 0.65f;
+    float fogDensity = 0.0025f;
+    Vec3  fogColor{0.68f, 0.75f, 0.84f};
+    float fogHeight = 8.4f;
+    float rainIntensity = 0.0f;
+    float wetness = 0.0f;
+    bool  autoWetness = true;
+    Vec3  windDirection{0.7f, 0.0f, 0.7f};
+    float windStrength = 1.5f;
+    float giStrength = 1.15f;
+    int   ptBounces = 3;
+    float reflStrength = 1.0f;
+};
+
+struct EnvironmentVolumeComponent {
+    bool enabled = false;
+    Vec3 halfExtents{6.0f, 4.0f, 6.0f};
+    std::string venvPath;
+    float blendTime = 1.2f;
+    float blendDistance = 2.5f;
+    int   priority = 0;
+};
+
+struct PlayerStartComponent {
+    bool enabled = false;
+    std::string tag = "default";
+    bool isPrimary = true;
+};
+
+struct CsgComponent {
+    bool enabled = false;
+    std::string shape = "CSGBox";        // CSGCombiner, CSGBox, CSGCylinder, CSGSphere, CSGTorus, CSGPolygon
+    std::string operation = "Union";     // Union, Subtraction, Intersection
+    Vec3  size{2.0f, 2.0f, 2.0f};
+    float radius = 1.0f;
+    float height = 2.0f;
+    int   sides = 16;
+    bool  cone = false;
+    float innerRadius = 0.35f;
+    bool  useCollision = true;
+    std::string materialPath = "engine://dev_materials/vero_grid_light.vmat";
+    std::string bakedMeshPath;
+    bool  dirty = true;
+};
+
 struct Entity {
     uint32_t id = 0;
     std::string uid;      // Stable string ID for JSON/AI/prefab refs (e.g. "ent_crate_01")
@@ -310,6 +377,10 @@ struct Entity {
     BuoyancyComponent        buoyancy;
     ClothXPBDComponent       cloth;
     AnimatorComponent        animator;
+    WorldEnvironmentComponent worldEnv;
+    EnvironmentVolumeComponent envVolume;
+    PlayerStartComponent     playerStart;
+    CsgComponent             csg;
     bool                     visible = true;
     std::map<std::string, aether::Json> customComponents;
 };
@@ -398,6 +469,34 @@ public:
         entities.push_back(e);
         dirty = true;
         return entities.back();
+    }
+
+    // Deep-duplicates an entity and its direct/nested children (used by Alt+Drag and Ctrl+D)
+    Entity* duplicateEntity(uint32_t sourceId) {
+        Entity* src = findById(sourceId);
+        if (!src) return nullptr;
+        Entity srcCopy = *src;
+        std::string origUid = srcCopy.uid;
+
+        uint32_t newId = nextNumericId++;
+        Entity clone = srcCopy;
+        clone.id = newId;
+        clone.uid = "ent_" + std::to_string(newId);
+        clone.name = srcCopy.name + "_Copy";
+        entities.push_back(clone);
+
+        std::vector<uint32_t> childIds;
+        for (const auto& e : entities) {
+            if (e.active && e.parentUid == origUid && e.id != newId) childIds.push_back(e.id);
+        }
+        for (uint32_t cid : childIds) {
+            if (Entity* childClone = duplicateEntity(cid)) {
+                childClone->parentUid = clone.uid;
+            }
+        }
+        dirty = true;
+        dirtyFlags.setAll();
+        return findById(newId);
     }
 
     Entity* findById(uint32_t id) {
@@ -550,6 +649,97 @@ public:
             if (auto* v = au->get("volume")) e.audioSource.volume = float(v->asNum(1.0));
             if (auto* v = au->get("loop")) e.audioSource.loop = v->asBool(false);
         }
+        if (auto* fv = comps->get("FluidVolume")) {
+            e.fluidVolume.enabled = true;
+            e.fluidVolume.extents = parseVec3(fv->get("extents"), e.fluidVolume.extents);
+            if (auto* v = fv->get("resolution")) e.fluidVolume.resolution = v->asInt(256);
+            if (auto* v = fv->get("viscosity")) e.fluidVolume.viscosity = float(v->asNum(0.08));
+            if (auto* v = fv->get("damping")) e.fluidVolume.damping = float(v->asNum(0.992));
+            if (auto* v = fv->get("vorticity")) e.fluidVolume.vorticity = float(v->asNum(1.8));
+            if (auto* v = fv->get("flowDir"); v && v->isArray() && v->aval.size() >= 2)
+                e.fluidVolume.flowDir = {float(v->aval[0].asNum(0.0)), float(v->aval[1].asNum(0.0))};
+        }
+        if (auto* bu = comps->get("BuoyancyComponent")) {
+            e.buoyancy.enabled = true;
+            if (auto* v = bu->get("buoyancyScale")) e.buoyancy.buoyancyScale = float(v->asNum(1.0));
+            if (auto* v = bu->get("linearDrag")) e.buoyancy.linearDrag = float(v->asNum(2.4));
+            if (auto* v = bu->get("flowDrag")) e.buoyancy.flowDrag = float(v->asNum(1.8));
+        }
+        if (auto* cl = comps->get("ClothXPBD")) {
+            e.cloth.enabled = true;
+            if (auto* v = cl->get("widthVerts")) e.cloth.widthVerts = v->asInt(12);
+            if (auto* v = cl->get("heightVerts")) e.cloth.heightVerts = v->asInt(10);
+            if (auto* v = cl->get("pinTopEdge")) e.cloth.pinTopEdge = v->asBool(true);
+            if (auto* v = cl->get("breakTension")) e.cloth.breakTension = float(v->asNum(0.0));
+        }
+        if (auto* an = comps->get("Animator")) {
+            e.animator.enabled = true;
+            if (auto* v = an->get("clip")) e.animator.clip = v->asStr("");
+            if (auto* v = an->get("speed")) e.animator.speed = float(v->asNum(1.0));
+            if (auto* v = an->get("loop")) e.animator.loop = v->asBool(true);
+        }
+        if (auto* we = comps->get("WorldEnvironment")) {
+            e.worldEnv.enabled = true;
+            if (auto* v = we->get("isActive")) e.worldEnv.isActive = v->asBool(true);
+            if (auto* v = we->get("venvPath")) e.worldEnv.venvPath = v->asStr("");
+            if (auto* v = we->get("skyMode")) e.worldEnv.skyMode = v->asStr("hdri");
+            if (auto* v = we->get("hdriPath")) e.worldEnv.hdriPath = v->asStr(e.worldEnv.hdriPath);
+            if (auto* v = we->get("skyRotation")) e.worldEnv.skyRotation = float(v->asNum(0.45));
+            if (auto* v = we->get("skyIntensity")) e.worldEnv.skyIntensity = float(v->asNum(1.2));
+            if (auto* v = we->get("backgroundBlur")) e.worldEnv.backgroundBlur = float(v->asNum(0.0));
+            if (auto* v = we->get("sunElevation")) e.worldEnv.sunElevation = float(v->asNum(36.0));
+            if (auto* v = we->get("sunAzimuth")) e.worldEnv.sunAzimuth = float(v->asNum(132.0));
+            if (auto* v = we->get("sunIntensity")) e.worldEnv.sunIntensity = float(v->asNum(4.2));
+            e.worldEnv.sunColor = parseVec3(we->get("sunColor"), e.worldEnv.sunColor);
+            if (auto* v = we->get("sunAngularSize")) e.worldEnv.sunAngularSize = float(v->asNum(0.54));
+            if (auto* v = we->get("tonemapper")) e.worldEnv.tonemapper = v->asInt(0);
+            if (auto* v = we->get("ev100")) e.worldEnv.ev100 = float(v->asNum(1.0));
+            if (auto* v = we->get("autoExposure")) e.worldEnv.autoExposure = v->asBool(true);
+            if (auto* v = we->get("contrast")) e.worldEnv.contrast = float(v->asNum(1.0));
+            if (auto* v = we->get("saturation")) e.worldEnv.saturation = float(v->asNum(1.0));
+            if (auto* v = we->get("lutPath")) e.worldEnv.lutPath = v->asStr("");
+            if (auto* v = we->get("bloomThreshold")) e.worldEnv.bloomThreshold = float(v->asNum(1.0));
+            if (auto* v = we->get("bloomIntensity")) e.worldEnv.bloomIntensity = float(v->asNum(0.08));
+            if (auto* v = we->get("bloomRadius")) e.worldEnv.bloomRadius = float(v->asNum(0.65));
+            if (auto* v = we->get("fogDensity")) e.worldEnv.fogDensity = float(v->asNum(0.0025));
+            e.worldEnv.fogColor = parseVec3(we->get("fogColor"), e.worldEnv.fogColor);
+            if (auto* v = we->get("fogHeight")) e.worldEnv.fogHeight = float(v->asNum(8.4));
+            if (auto* v = we->get("rainIntensity")) e.worldEnv.rainIntensity = float(v->asNum(0.0));
+            if (auto* v = we->get("wetness")) e.worldEnv.wetness = float(v->asNum(0.0));
+            if (auto* v = we->get("autoWetness")) e.worldEnv.autoWetness = v->asBool(true);
+            e.worldEnv.windDirection = parseVec3(we->get("windDirection"), e.worldEnv.windDirection);
+            if (auto* v = we->get("windStrength")) e.worldEnv.windStrength = float(v->asNum(1.5));
+            if (auto* v = we->get("giStrength")) e.worldEnv.giStrength = float(v->asNum(1.15));
+            if (auto* v = we->get("ptBounces")) e.worldEnv.ptBounces = v->asInt(3);
+            if (auto* v = we->get("reflStrength")) e.worldEnv.reflStrength = float(v->asNum(1.0));
+        }
+        if (auto* ev = comps->get("EnvironmentVolume")) {
+            e.envVolume.enabled = true;
+            e.envVolume.halfExtents = parseVec3(ev->get("halfExtents"), e.envVolume.halfExtents);
+            if (auto* v = ev->get("venvPath")) e.envVolume.venvPath = v->asStr("");
+            if (auto* v = ev->get("blendTime")) e.envVolume.blendTime = float(v->asNum(1.2));
+            if (auto* v = ev->get("blendDistance")) e.envVolume.blendDistance = float(v->asNum(2.5));
+            if (auto* v = ev->get("priority")) e.envVolume.priority = v->asInt(0);
+        }
+        if (auto* ps = comps->get("PlayerStart")) {
+            e.playerStart.enabled = true;
+            if (auto* v = ps->get("tag")) e.playerStart.tag = v->asStr("default");
+            if (auto* v = ps->get("isPrimary")) e.playerStart.isPrimary = v->asBool(true);
+        }
+        if (auto* cg = comps->get("CSG")) {
+            e.csg.enabled = true;
+            if (auto* v = cg->get("shape")) e.csg.shape = v->asStr("CSGBox");
+            if (auto* v = cg->get("operation")) e.csg.operation = v->asStr("Union");
+            e.csg.size = parseVec3(cg->get("size"), e.csg.size);
+            if (auto* v = cg->get("radius")) e.csg.radius = float(v->asNum(1.0));
+            if (auto* v = cg->get("height")) e.csg.height = float(v->asNum(2.0));
+            if (auto* v = cg->get("sides")) e.csg.sides = v->asInt(16);
+            if (auto* v = cg->get("cone")) e.csg.cone = v->asBool(false);
+            if (auto* v = cg->get("innerRadius")) e.csg.innerRadius = float(v->asNum(0.35));
+            if (auto* v = cg->get("useCollision")) e.csg.useCollision = v->asBool(true);
+            if (auto* v = cg->get("material")) e.csg.materialPath = v->asStr(e.csg.materialPath);
+            e.csg.dirty = true;
+        }
     }
 
     static std::string esc(const std::string& s) {
@@ -648,6 +838,57 @@ public:
         if (e.audioSource.enabled) {
             o << ",\n" << indent << "    \"AudioSource\": { \"clip\": \"" << esc(e.audioSource.clipPath)
               << "\", \"volume\": " << e.audioSource.volume << " }";
+        }
+        if (e.fluidVolume.enabled) {
+            o << ",\n" << indent << "    \"FluidVolume\": { \"extents\": " << vec3Json(e.fluidVolume.extents)
+              << ", \"resolution\": " << e.fluidVolume.resolution
+              << ", \"viscosity\": " << e.fluidVolume.viscosity
+              << ", \"damping\": " << e.fluidVolume.damping
+              << ", \"vorticity\": " << e.fluidVolume.vorticity
+              << ", \"flowDir\": [" << e.fluidVolume.flowDir.x << ", " << e.fluidVolume.flowDir.y << "] }";
+        }
+        if (e.buoyancy.enabled) {
+            o << ",\n" << indent << "    \"BuoyancyComponent\": { \"buoyancyScale\": " << e.buoyancy.buoyancyScale
+              << ", \"linearDrag\": " << e.buoyancy.linearDrag << ", \"flowDrag\": " << e.buoyancy.flowDrag << " }";
+        }
+        if (e.cloth.enabled) {
+            o << ",\n" << indent << "    \"ClothXPBD\": { \"widthVerts\": " << e.cloth.widthVerts
+              << ", \"heightVerts\": " << e.cloth.heightVerts
+              << ", \"pinTopEdge\": " << (e.cloth.pinTopEdge ? "true" : "false")
+              << ", \"breakTension\": " << e.cloth.breakTension << " }";
+        }
+        if (e.worldEnv.enabled) {
+            o << ",\n" << indent << "    \"WorldEnvironment\": { \"isActive\": " << (e.worldEnv.isActive ? "true" : "false")
+              << ", \"venvPath\": \"" << esc(e.worldEnv.venvPath)
+              << "\", \"skyMode\": \"" << esc(e.worldEnv.skyMode)
+              << "\", \"hdriPath\": \"" << esc(e.worldEnv.hdriPath)
+              << "\", \"skyRotation\": " << e.worldEnv.skyRotation
+              << ", \"skyIntensity\": " << e.worldEnv.skyIntensity
+              << ", \"sunElevation\": " << e.worldEnv.sunElevation
+              << ", \"sunAzimuth\": " << e.worldEnv.sunAzimuth
+              << ", \"sunIntensity\": " << e.worldEnv.sunIntensity
+              << ", \"tonemapper\": " << e.worldEnv.tonemapper
+              << ", \"rainIntensity\": " << e.worldEnv.rainIntensity
+              << ", \"wetness\": " << e.worldEnv.wetness << " }";
+        }
+        if (e.envVolume.enabled) {
+            o << ",\n" << indent << "    \"EnvironmentVolume\": { \"halfExtents\": " << vec3Json(e.envVolume.halfExtents)
+              << ", \"venvPath\": \"" << esc(e.envVolume.venvPath)
+              << "\", \"blendTime\": " << e.envVolume.blendTime
+              << ", \"blendDistance\": " << e.envVolume.blendDistance << " }";
+        }
+        if (e.playerStart.enabled) {
+            o << ",\n" << indent << "    \"PlayerStart\": { \"tag\": \"" << esc(e.playerStart.tag)
+              << "\", \"isPrimary\": " << (e.playerStart.isPrimary ? "true" : "false") << " }";
+        }
+        if (e.csg.enabled) {
+            o << ",\n" << indent << "    \"CSG\": { \"shape\": \"" << esc(e.csg.shape)
+              << "\", \"operation\": \"" << esc(e.csg.operation)
+              << "\", \"size\": " << vec3Json(e.csg.size)
+              << ", \"radius\": " << e.csg.radius << ", \"height\": " << e.csg.height
+              << ", \"sides\": " << e.csg.sides << ", \"cone\": " << (e.csg.cone ? "true" : "false")
+              << ", \"useCollision\": " << (e.csg.useCollision ? "true" : "false")
+              << ", \"material\": \"" << esc(e.csg.materialPath) << "\" }";
         }
         o << "\n" << indent << "  }\n";
         o << indent << "}";

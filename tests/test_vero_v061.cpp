@@ -4,6 +4,7 @@
 #include "ecs.hpp"
 #include "scene.hpp"
 #include "project_system.hpp"
+#include "blockout_meshes.hpp"
 #include "physics/jolt_backend.hpp"
 #include "physics/xpbd_rope.hpp"
 #include "physics/xpbd_cloth.hpp"
@@ -12,6 +13,7 @@
 #include "save_system.hpp"
 #include "export_build.hpp"
 #include "module.hpp"
+#include "../modules/csg/csg_module.hpp"
 #include "../modules/fluid_sim/fluid_sim_module.hpp"
 #include "../modules/steam_audio/steam_audio_module.hpp"
 #include "../modules/weather/weather_module.hpp"
@@ -100,7 +102,46 @@ int main() {
     bool thrown = grabber.throwObject({0, 0, -1}, 15.0f);
     CHECK(grabbed && thrown && lastImp.z < -10.0f && !grabber.isHolding(), "PhysicsGrabber tryGrab/updateHold/throwObject");
 
-    // 7. CameraSequencer (.vseq JSON + Catmull-Rom + slerp)
+    // 7. CSG Module (BSP Subtraction + GLB bake) & All 11 Blockout Primitives
+    csg::CsgModule csgMod;
+    CHECK(csgMod.onInit(mctx), "CsgModule init via IVeroModule");
+    ECSWorld csgEcs;
+    auto& wallRef = csgEcs.createEntity("Wall");
+    wallRef.csg.enabled = true; wallRef.csg.shape = "CSGBox"; wallRef.csg.operation = "Union"; wallRef.csg.size = {4.0f, 3.5f, 0.4f};
+    uint32_t wallId = wallRef.id;
+    std::string wallUid = wallRef.uid;
+    auto& cut = csgEcs.createEntity("DoorCut");
+    cut.parentUid = wallUid;
+    cut.csg.enabled = true; cut.csg.shape = "CSGBox"; cut.csg.operation = "Subtraction"; cut.csg.size = {1.3f, 2.4f, 0.8f};
+    csgEcs.updateHierarchyTransforms();
+    auto baked = csgMod.evaluateHierarchy(csgEcs, *csgEcs.findById(wallId));
+    CHECK(baked.vertices.size() >= 24 && baked.indices.size() >= 36, "CSG BSP Subtraction produces valid triangle mesh");
+    CHECK(csg::bakeMeshToGlb(baked, "/tmp/test_csg_wall.glb"), "CSG Bake to Static Mesh (.glb) writes valid glTF binary");
+
+    const char* shapes[] = {"Cube","Plane","Sphere","Cylinder","Cone","Torus","Ramp","Stairs","Arch","Pipe","Corner"};
+    bool allBlockoutOk = true;
+    for (const char* sh : shapes) {
+        auto m = blockout::generateBlockoutMesh(sh, {2, 2, 2});
+        if (m.vertices.empty() || m.indices.empty()) allBlockoutOk = false;
+    }
+    CHECK(allBlockoutOk, "All 11 Blockout Primitives generate valid meshes");
+
+    // 8. Alt+Drag / Ctrl+D recursive duplicateEntity + WorldEnvironmentBlender smooth lerp
+    size_t beforeCount = csgEcs.entities.size();
+    auto* dup = csgEcs.duplicateEntity(wallId);
+    CHECK(dup != nullptr && csgEcs.entities.size() == beforeCount + 2, "ECSWorld::duplicateEntity clones entity + child hierarchy");
+
+    aether::EnvironmentDef dayEnv{}, nightEnv{};
+    dayEnv.sunIntensity = 4.2f; dayEnv.rainIntensity = 0.0f;
+    nightEnv.sunIntensity = 0.2f; nightEnv.rainIntensity = 0.8f;
+    aether::WorldEnvironmentBlender blender;
+    blender.blendTo(nightEnv, 1.0f);
+    blender.step(dayEnv, 0.5f);
+    bool midOk = (dayEnv.sunIntensity < 4.0f && dayEnv.rainIntensity > 0.1f);
+    blender.step(dayEnv, 0.6f);
+    CHECK(midOk && std::fabs(dayEnv.rainIntensity - 0.8f) < 0.02f, "WorldEnvironmentBlender smooth lerp & convergence");
+
+    // 9. CameraSequencer (.vseq JSON + Catmull-Rom + slerp)
     CameraSequencer seq;
     seq.addKeyframe({0.0f, {0, 2, 10}, {0, 0, 0, 1}, 60.0f, 20.0f, 0.0f});
     seq.addKeyframe({2.0f, {5, 4, 5},  {0, 0.38268f, 0, 0.92388f}, 50.0f, 45.0f, 0.6f});
@@ -111,7 +152,7 @@ int main() {
     CHECK(sample.valid && std::fabs(sample.fov - 55.0f) < 0.1f && savedSeq && loadedSeq && seq2.keyframes.size() == 2,
           "CameraSequencer Catmull-Rom/slerp & .vseq round-trip");
 
-    // 8. SaveSystem + QuickJS-ng v0.6.1 bindings & fps_controller.js validation
+    // 10. SaveSystem + QuickJS-ng v0.6.1 bindings & Welcome Gym + prefab scripts validation
     SaveSystem saveSys;
     saveSys.projectName = "TestV061";
     saveSys.customRootDir = "/tmp/vero_test_saves";
@@ -134,10 +175,13 @@ int main() {
     bool jsOk = js.evalFile("/tmp/test_v061.js");
     CHECK(jsOk && saveSys.exists("slot1") && std::fabs(weather.settings.rainIntensity - 0.75f) < 0.01f,
           "QuickJS-ng Save/Fluid/Weather/Sequencer live bindings");
-    CHECK(js.evalFile("templates/first_person/scripts/fps_controller.js"), "templates/first_person/scripts/fps_controller.js valid JS");
+    CHECK(js.evalFile("templates/first_person/scripts/fps_controller.js"), "QuickJS valid: templates/first_person/scripts/fps_controller.js");
+    CHECK(js.evalFile("engine/assets/scripts/door_hinged.js"), "QuickJS valid: engine/assets/scripts/door_hinged.js");
+    CHECK(js.evalFile("templates/welcome_gym/scripts/world_button.js"), "QuickJS valid: templates/welcome_gym/scripts/world_button.js");
+    CHECK(js.evalFile("templates/welcome_gym/scripts/gym_manager.js"), "QuickJS valid: templates/welcome_gym/scripts/gym_manager.js");
     js.shutdown();
 
-    // 9. Export Build utility (excludes .vero/thumbnails/)
+    // 11. Export Build utility (excludes .vero/thumbnails/)
     std::filesystem::create_directories("/tmp/vero_test_proj/.vero/thumbnails");
     { std::ofstream f("/tmp/vero_test_proj/.vero/thumbnails/skip.png"); f << "x"; }
     { std::ofstream f("/tmp/vero_test_proj/project.vero"); f << "{\"name\":\"Demo\"}"; }
@@ -147,10 +191,11 @@ int main() {
           !std::filesystem::exists("/tmp/vero_test_export/Demo_Build/project/.vero/thumbnails/skip.png"),
           "Export Build copies clean package & excludes .vero/thumbnails/");
 
-    // 10. Headless smoke-test across templates & all 8 tests/scenes/*.vscene
+    // 12. Headless smoke-test across all 4 templates (including Welcome Gym) + all 8 tests/scenes/*.vscene
     ProjectSystem ps;
     ps.engineRootDir = ".";
     std::vector<std::string> smokeScenes = {
+        "templates/welcome_gym/scenes/main.vscene",
         "templates/basic_sky/scenes/main.vscene",
         "templates/first_person/scenes/main.vscene",
         "templates/default/scenes/main.vscene",
@@ -169,7 +214,7 @@ int main() {
         if (ps.loadVScene(sp, w, sc, err)) loadedCount++;
         else std::cerr << "  [ERR] Failed to load " << sp << ": " << err << "\n";
     }
-    CHECK(loadedCount == int(smokeScenes.size()), "Headless smoke-test loaded all 3 templates + 8 validation scenes (11/11)");
+    CHECK(loadedCount == int(smokeScenes.size()), "Headless smoke-test loaded all 4 templates (incl. Welcome Gym) + 8 validation scenes (12/12)");
 
     std::cout << "\n=== VERO v0.6.1 TEST SUMMARY: " << g_passed << " passed, " << g_failed << " failed ===\n";
     return g_failed == 0 ? 0 : 1;

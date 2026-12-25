@@ -902,24 +902,51 @@ vec2 computeWorldBoxUV(vec3 p, vec3 n, vec2 uvScale) {
     return wuv * max(uvScale, vec2(0.001));
 }
 
+// Soft Triplanar Weights (v0.6.1) — eliminates harsh UV seams on spheres, ramps, and curved CSG geometry
+vec3 computeTriplanarWeights(vec3 n, float blendSharpness) {
+    vec3 w = pow(max(abs(n), vec3(1e-4)), vec3(max(blendSharpness, 1.0)));
+    return w / max(w.x + w.y + w.z, 1e-5);
+}
+
+vec4 sampleBindlessTriplanar(int texIdx, vec3 p, vec3 n, vec2 uvScale, float blendSharpness) {
+    vec2 sc = max(uvScale, vec2(0.001));
+    vec3 w = computeTriplanarWeights(n, blendSharpness);
+    vec4 tx = sampleBindlessTex(texIdx, vec2(p.z, -p.y) * sc);
+    vec4 ty = sampleBindlessTex(texIdx, p.xz * sc);
+    vec4 tz = sampleBindlessTex(texIdx, vec2(p.x, -p.y) * sc);
+    return tx * w.x + ty * w.y + tz * w.z;
+}
+
+// Smooth 2-layer material blending by height / mask / wetness
+void blendMaterialLayerByMask(inout vec3 albedo, inout float rough, vec3 layerAlbedo, float layerRough, float mask, float edgeSmooth) {
+    float t = smoothstep(0.5 - edgeSmooth, 0.5 + edgeSmooth, clamp(mask, 0.0, 1.0));
+    albedo = mix(albedo, layerAlbedo, t);
+    rough = mix(rough, layerRough, t);
+}
+
 void applyBindlessMaterialTextures(GpuMaterial m, vec2 uv, vec3 p, inout vec3 n, inout vec3 albedo, inout float rough) {
-    vec2 sampleUv;
-    if (m.uvParams.x > 0.5) {
-        sampleUv = computeWorldBoxUV(p, n, m.uvParams.yz);
-    } else {
-        sampleUv = (dot(uv, uv) > 1e-8) ? uv : computeWorldBoxUV(p, n, vec2(0.5));
-    }
+    bool useTriplanar = (m.uvParams.x > 0.5);
+    vec2 sampleUv = useTriplanar ? computeWorldBoxUV(p, n, m.uvParams.yz)
+                                 : ((dot(uv, uv) > 1e-8) ? uv : computeWorldBoxUV(p, n, vec2(0.5)));
     int albIdx = int(floor(m.texIndices.x + 0.5));
     int nrmIdx = int(floor(m.texIndices.y + 0.5));
     int rghIdx = int(floor(m.texIndices.z + 0.5));
     if (albIdx >= 0 && albIdx < MAX_BINDLESS_TEX) {
-        albedo *= sampleBindlessTex(albIdx, sampleUv).rgb;
+        vec3 sampledAlb = useTriplanar
+            ? sampleBindlessTriplanar(albIdx, p, n, m.uvParams.yz, 4.0).rgb
+            : sampleBindlessTex(albIdx, sampleUv).rgb;
+        albedo *= sampledAlb;
     }
     if (rghIdx >= 0 && rghIdx < MAX_BINDLESS_TEX) {
-        rough = clamp(sampleBindlessTex(rghIdx, sampleUv).r, 0.03, 0.98);
+        float sampledRgh = useTriplanar
+            ? sampleBindlessTriplanar(rghIdx, p, n, m.uvParams.yz, 4.0).r
+            : sampleBindlessTex(rghIdx, sampleUv).r;
+        rough = clamp(sampledRgh, 0.03, 0.98);
     }
     if (nrmIdx >= 0 && nrmIdx < MAX_BINDLESS_TEX) {
-        vec2 nXY = sampleBindlessTex(nrmIdx, sampleUv).rg * 2.0 - 1.0;
+        vec2 nXY = (useTriplanar
+            ? sampleBindlessTriplanar(nrmIdx, p, n, m.uvParams.yz, 4.0).rg
+            : sampleBindlessTex(nrmIdx, sampleUv).rg) * 2.0 - 1.0;
         float nZ = sqrt(max(1.0 - dot(nXY, nXY), 0.05));
         vec3 T, B;
         buildBasis(n, T, B);

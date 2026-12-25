@@ -1,0 +1,75 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.1",
+  "name": "WallDoorway",
+  "entities": [
+    {
+      "id": "wall_door_csg",
+      "name": "WallDoorwayRoot",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.75,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "CSG": {
+          "shape": "CSGBox",
+          "operation": "Union",
+          "size": [
+            4.0,
+            3.5,
+            0.35
+          ],
+          "useCollision": true,
+          "material": "engine://dev_materials/vero_grid_light.vmat"
+        }
+      }
+    },
+    {
+      "id": "wall_door_cut",
+      "name": "DoorwayCutout",
+      "parent": "wall_door_csg",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.55,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "CSG": {
+          "shape": "CSGBox",
+          "operation": "Subtraction",
+          "size": [
+            1.3,
+            2.4,
+            0.6
+          ],
+          "useCollision": false
+        }
+      }
+    }
+  ]
+}

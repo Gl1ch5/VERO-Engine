@@ -89,7 +89,7 @@ struct CameraDef {
 };
 
 struct EnvironmentDef {
-    std::string hdriPath = "assets/kloofendal_48d_partly_cloudy_puresky_2k.hdr";
+    std::string hdriPath = "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr";
     float hdriExposure = 1.20f;
     float hdriYaw = 0.45f;
     Vec3 sunDir{0.38f, 0.74f, -0.55f};
@@ -115,6 +115,108 @@ struct EnvironmentDef {
     bool  autoWetness = true;
     Vec3  windDirection{0.7f, 0.0f, 0.7f};
     float windStrength = 1.5f;
+    // v0.6.1 WorldEnvironment extensions
+    float backgroundBlur = 0.0f;
+    float sunAngularSize = 0.54f; // degrees (soft shadow penumbra)
+    int   tonemapper = 0;         // 0=AgX, 1=ACES, 2=PBR Neutral, 3=Reinhard
+    bool  autoExposure = true;
+    float contrast = 1.0f;
+    float saturation = 1.0f;
+    std::string lutPath;
+    float bloomThreshold = 1.0f;
+    float bloomRadius = 0.65f;
+    Vec3  fogColor{0.68f, 0.75f, 0.84f};
+    int   ptBounces = 3;
+    float triplanarBlendSharpness = 4.0f;
+};
+
+enum class GameMode : int {
+    FirstPerson = 0,
+    Vehicle = 1,
+    FreeCam = 2,
+    Custom = 3
+};
+
+inline const char* gameModeToStr(GameMode m) {
+    switch (m) {
+        case GameMode::FirstPerson: return "FirstPerson";
+        case GameMode::Vehicle:     return "Vehicle";
+        case GameMode::FreeCam:     return "FreeCam";
+        case GameMode::Custom:      return "Custom";
+    }
+    return "FirstPerson";
+}
+
+inline GameMode strToGameMode(const std::string& s) {
+    if (s == "Vehicle") return GameMode::Vehicle;
+    if (s == "FreeCam") return GameMode::FreeCam;
+    if (s == "Custom")  return GameMode::Custom;
+    return GameMode::FirstPerson;
+}
+
+// Smoothly interpolates active EnvironmentDef toward a target (for .venv transitions & EnvironmentVolume)
+struct WorldEnvironmentBlender {
+    EnvironmentDef target{};
+    bool active = false;
+    float blendTime = 1.0f;
+    float elapsed = 0.0f;
+
+    void blendTo(const EnvironmentDef& dst, float durationSec = 1.0f) {
+        target = dst;
+        blendTime = std::max(0.01f, durationSec);
+        elapsed = 0.0f;
+        active = true;
+    }
+
+    static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+    static Vec3  lerp3(const Vec3& a, const Vec3& b, float t) {
+        return {lerpf(a.x, b.x, t), lerpf(a.y, b.y, t), lerpf(a.z, b.z, t)};
+    }
+
+    bool step(EnvironmentDef& cur, float dt) {
+        if (!active) return false;
+        elapsed += std::max(0.0f, dt);
+        float t = std::clamp(dt / std::max(blendTime - elapsed + dt, 0.05f), 0.0f, 1.0f);
+        if (elapsed >= blendTime) { t = 1.0f; active = false; }
+
+        cur.hdriExposure = lerpf(cur.hdriExposure, target.hdriExposure, t);
+        cur.hdriYaw      = lerpf(cur.hdriYaw, target.hdriYaw, t);
+        cur.backgroundBlur = lerpf(cur.backgroundBlur, target.backgroundBlur, t);
+        cur.sunIntensity = lerpf(cur.sunIntensity, target.sunIntensity, t);
+        cur.sunColor     = lerp3(cur.sunColor, target.sunColor, t);
+        cur.sunAngularSize = lerpf(cur.sunAngularSize, target.sunAngularSize, t);
+        cur.sky.sunElevationDeg = lerpf(cur.sky.sunElevationDeg, target.sky.sunElevationDeg, t);
+        cur.sky.sunAzimuthDeg   = lerpf(cur.sky.sunAzimuthDeg, target.sky.sunAzimuthDeg, t);
+        cur.sky.sunIntensity    = cur.sunIntensity;
+        cur.sky.sunColor        = cur.sunColor;
+        cur.sky.turbidity       = lerpf(cur.sky.turbidity, target.sky.turbidity, t);
+        cur.sky.groundAlbedo    = lerp3(cur.sky.groundAlbedo, target.sky.groundAlbedo, t);
+        cur.sunDir = cur.sky.computeSunDirection();
+        cur.fogDensity   = lerpf(cur.fogDensity, target.fogDensity, t);
+        cur.fogHeight    = lerpf(cur.fogHeight, target.fogHeight, t);
+        cur.fogColor     = lerp3(cur.fogColor, target.fogColor, t);
+        cur.giStrength   = lerpf(cur.giStrength, target.giStrength, t);
+        cur.reflStrength = lerpf(cur.reflStrength, target.reflStrength, t);
+        cur.exposure     = lerpf(cur.exposure, target.exposure, t);
+        cur.bloomStrength  = lerpf(cur.bloomStrength, target.bloomStrength, t);
+        cur.bloomThreshold = lerpf(cur.bloomThreshold, target.bloomThreshold, t);
+        cur.bloomRadius    = lerpf(cur.bloomRadius, target.bloomRadius, t);
+        cur.contrast     = lerpf(cur.contrast, target.contrast, t);
+        cur.saturation   = lerpf(cur.saturation, target.saturation, t);
+        cur.rainIntensity = lerpf(cur.rainIntensity, target.rainIntensity, t);
+        cur.wetness      = lerpf(cur.wetness, target.wetness, t);
+        cur.windDirection = lerp3(cur.windDirection, target.windDirection, t);
+        cur.windStrength = lerpf(cur.windStrength, target.windStrength, t);
+        if (t >= 0.999f) {
+            cur.sky.skyMode = target.sky.skyMode;
+            cur.tonemapper = target.tonemapper;
+            cur.autoExposure = target.autoExposure;
+            cur.autoWetness = target.autoWetness;
+            if (!target.hdriPath.empty()) cur.hdriPath = target.hdriPath;
+            if (!target.lutPath.empty())  cur.lutPath = target.lutPath;
+        }
+        return true;
+    }
 };
 
 inline Vec3 jsonToVec3(const Json& j, Vec3 def) {
@@ -130,9 +232,12 @@ inline Json vec3ToJson(const Vec3& v) {
 
 class Scene {
 public:
-    std::string title = "VERO Engine v0.6.0 Scene";
+    std::string title = "VERO Engine v0.6.1 Scene";
     CameraDef camera;
     EnvironmentDef env;
+    GameMode gameMode = GameMode::FirstPerson;
+    std::string customGameModeScript;
+    WorldEnvironmentBlender envBlender;
     std::vector<MaterialDef> materials;
     std::vector<ObjectDef> objects;
     std::vector<LightDef> lights;

@@ -16,6 +16,8 @@ struct ProjectManifest {
     std::string icon = "icon.png";
     std::string engineVersion = "0.6.0";
     std::string mainScene = "scenes/main.vscene";
+    std::string gameMode = "FirstPerson";
+    std::string customGameModeScript;
     std::string rootDir;
     std::string manifestPath;
 
@@ -118,6 +120,9 @@ public:
         if (auto* v = root.get("engine_version")) project.engineVersion = v->asStr("0.6.0");
         if (auto* inp = root.get("input")) project.inputActions = *inp;
         if (auto* v = root.get("main_scene")) project.mainScene = v->asStr("scenes/main.vscene");
+        if (auto* v = root.get("game_mode")) project.gameMode = v->asStr("FirstPerson");
+        if (auto* v = root.get("gameMode")) project.gameMode = v->asStr(project.gameMode);
+        if (auto* v = root.get("custom_game_mode_script")) project.customGameModeScript = v->asStr("");
         if (auto* r = root.get("render")) {
             if (auto* v = r->get("spp")) project.ptSpp = v->asInt(1);
             if (auto* v = r->get("bounces")) project.ptBounces = v->asInt(2);
@@ -192,7 +197,147 @@ public:
         if (auto* v = j.get("exposure")) scene.env.exposure = float(v->asNum(scene.env.exposure));
         if (auto* v = j.get("giStrength")) scene.env.giStrength = float(v->asNum(scene.env.giStrength));
         if (auto* v = j.get("reflectionStrength")) scene.env.reflStrength = float(v->asNum(scene.env.reflStrength));
+        if (auto* v = j.get("skyRotation")) scene.env.hdriYaw = float(v->asNum(scene.env.hdriYaw));
+        if (auto* v = j.get("skyIntensity")) scene.env.hdriExposure = float(v->asNum(scene.env.hdriExposure));
+        if (auto* v = j.get("backgroundBlur")) scene.env.backgroundBlur = float(v->asNum(0.0));
+        if (auto* v = j.get("sunAngularSize")) scene.env.sunAngularSize = float(v->asNum(0.54));
+        if (auto* v = j.get("tonemapper")) scene.env.tonemapper = v->asInt(0);
+        if (auto* v = j.get("autoExposure")) scene.env.autoExposure = v->asBool(true);
+        if (auto* v = j.get("contrast")) scene.env.contrast = float(v->asNum(1.0));
+        if (auto* v = j.get("saturation")) scene.env.saturation = float(v->asNum(1.0));
+        if (auto* v = j.get("lutPath")) scene.env.lutPath = resolveProjectPath(v->asStr(""));
+        if (auto* v = j.get("bloomThreshold")) scene.env.bloomThreshold = float(v->asNum(1.0));
+        if (auto* v = j.get("bloomIntensity")) scene.env.bloomStrength = float(v->asNum(scene.env.bloomStrength));
+        if (auto* v = j.get("bloomRadius")) scene.env.bloomRadius = float(v->asNum(0.65));
+        if (auto* v = j.get("fogColor")) scene.env.fogColor = ECSWorld::parseVec3(v, scene.env.fogColor);
+        if (auto* v = j.get("fogHeight")) scene.env.fogHeight = float(v->asNum(scene.env.fogHeight));
+        if (auto* v = j.get("rainIntensity")) scene.env.rainIntensity = float(v->asNum(0.0));
+        if (auto* v = j.get("wetness")) scene.env.wetness = float(v->asNum(0.0));
+        if (auto* v = j.get("autoWetness")) scene.env.autoWetness = v->asBool(true);
+        if (auto* v = j.get("windDirection")) scene.env.windDirection = ECSWorld::parseVec3(v, scene.env.windDirection);
+        if (auto* v = j.get("windStrength")) scene.env.windStrength = float(v->asNum(1.5));
+        if (auto* v = j.get("ptBounces")) scene.env.ptBounces = v->asInt(3);
+        scene.hdriDirty = true;
+        scene.environmentDirty = true;
         return true;
+    }
+
+    bool saveVEnv(const std::string& relPath, const aether::EnvironmentDef& env) const {
+        std::string full = resolveProjectPath(relPath);
+        std::filesystem::create_directories(std::filesystem::path(full).parent_path());
+        std::ofstream f(full);
+        if (!f.is_open()) return false;
+        f << "{\n"
+          << "  \"format\": \"vero-venv\",\n"
+          << "  \"version\": \"0.6.1\",\n"
+          << "  \"skyMode\": \"" << env.sky.skyMode << "\",\n"
+          << "  \"hdri\": \"" << env.hdriPath << "\",\n"
+          << "  \"skyRotation\": " << env.hdriYaw << ",\n"
+          << "  \"skyIntensity\": " << env.hdriExposure << ",\n"
+          << "  \"backgroundBlur\": " << env.backgroundBlur << ",\n"
+          << "  \"sunElevation\": " << env.sky.sunElevationDeg << ",\n"
+          << "  \"sunAzimuth\": " << env.sky.sunAzimuthDeg << ",\n"
+          << "  \"sunIntensity\": " << env.sunIntensity << ",\n"
+          << "  \"sunColor\": [" << env.sunColor.x << ", " << env.sunColor.y << ", " << env.sunColor.z << "],\n"
+          << "  \"sunAngularSize\": " << env.sunAngularSize << ",\n"
+          << "  \"turbidity\": " << env.sky.turbidity << ",\n"
+          << "  \"tonemapper\": " << env.tonemapper << ",\n"
+          << "  \"exposure\": " << env.exposure << ",\n"
+          << "  \"autoExposure\": " << (env.autoExposure ? "true" : "false") << ",\n"
+          << "  \"contrast\": " << env.contrast << ",\n"
+          << "  \"saturation\": " << env.saturation << ",\n"
+          << "  \"bloomThreshold\": " << env.bloomThreshold << ",\n"
+          << "  \"bloomIntensity\": " << env.bloomStrength << ",\n"
+          << "  \"bloomRadius\": " << env.bloomRadius << ",\n"
+          << "  \"fogDensity\": " << env.fogDensity << ",\n"
+          << "  \"fogColor\": [" << env.fogColor.x << ", " << env.fogColor.y << ", " << env.fogColor.z << "],\n"
+          << "  \"fogHeight\": " << env.fogHeight << ",\n"
+          << "  \"rainIntensity\": " << env.rainIntensity << ",\n"
+          << "  \"wetness\": " << env.wetness << ",\n"
+          << "  \"autoWetness\": " << (env.autoWetness ? "true" : "false") << ",\n"
+          << "  \"windDirection\": [" << env.windDirection.x << ", " << env.windDirection.y << ", " << env.windDirection.z << "],\n"
+          << "  \"windStrength\": " << env.windStrength << ",\n"
+          << "  \"giStrength\": " << env.giStrength << ",\n"
+          << "  \"ptBounces\": " << env.ptBounces << ",\n"
+          << "  \"reflectionStrength\": " << env.reflStrength << "\n"
+          << "}\n";
+        return f.good();
+    }
+
+    // Applies the active WorldEnvironment entity in ECS to Scene::env
+    void syncWorldEnvironmentToScene(const ECSWorld& ecs, aether::Scene& scene) const {
+        for (const auto& e : ecs.entities) {
+            if (!e.active || !e.worldEnv.enabled || !e.worldEnv.isActive) continue;
+            const auto& w = e.worldEnv;
+            scene.env.sky.skyMode = w.skyMode;
+            if (!w.hdriPath.empty()) {
+                std::string resolved = resolveProjectPath(w.hdriPath);
+                if (scene.env.hdriPath != resolved) {
+                    scene.env.hdriPath = resolved;
+                    scene.hdriDirty = true;
+                }
+            }
+            scene.env.hdriYaw = w.skyRotation;
+            scene.env.hdriExposure = w.skyIntensity;
+            scene.env.backgroundBlur = w.backgroundBlur;
+            scene.env.sky.sunElevationDeg = w.sunElevation;
+            scene.env.sky.sunAzimuthDeg = w.sunAzimuth;
+            scene.env.sunIntensity = w.sunIntensity;
+            scene.env.sky.sunIntensity = w.sunIntensity;
+            scene.env.sunColor = w.sunColor;
+            scene.env.sky.sunColor = w.sunColor;
+            scene.env.sunDir = scene.env.sky.computeSunDirection();
+            scene.env.sunAngularSize = w.sunAngularSize;
+            scene.env.tonemapper = w.tonemapper;
+            scene.env.exposure = w.ev100;
+            scene.env.autoExposure = w.autoExposure;
+            scene.env.contrast = w.contrast;
+            scene.env.saturation = w.saturation;
+            scene.env.lutPath = w.lutPath;
+            scene.env.bloomThreshold = w.bloomThreshold;
+            scene.env.bloomStrength = w.bloomIntensity;
+            scene.env.bloomRadius = w.bloomRadius;
+            scene.env.fogDensity = w.fogDensity;
+            scene.env.fogColor = w.fogColor;
+            scene.env.fogHeight = w.fogHeight;
+            scene.env.rainIntensity = w.rainIntensity;
+            scene.env.wetness = w.wetness;
+            scene.env.autoWetness = w.autoWetness;
+            scene.env.windDirection = w.windDirection;
+            scene.env.windStrength = w.windStrength;
+            scene.env.giStrength = w.giStrength;
+            scene.env.ptBounces = w.ptBounces;
+            scene.env.reflStrength = w.reflStrength;
+            break;
+        }
+    }
+
+    // Smoothly blends EnvironmentVolume triggers when camera/player enters them
+    void updateEnvironmentVolumes(const ECSWorld& ecs, const aether::Vec3& camPos, aether::Scene& scene, float dt) const {
+        const Entity* bestVol = nullptr;
+        int bestPrio = -999999;
+        for (const auto& e : ecs.entities) {
+            if (!e.active || !e.envVolume.enabled || e.envVolume.venvPath.empty()) continue;
+            aether::Vec3 d = camPos - e.transform.position;
+            float bd = std::max(0.0f, e.envVolume.blendDistance);
+            if (std::abs(d.x) <= e.envVolume.halfExtents.x + bd &&
+                std::abs(d.y) <= e.envVolume.halfExtents.y + bd &&
+                std::abs(d.z) <= e.envVolume.halfExtents.z + bd) {
+                if (e.envVolume.priority >= bestPrio) {
+                    bestPrio = e.envVolume.priority;
+                    bestVol = &e;
+                }
+            }
+        }
+        if (bestVol) {
+            aether::Scene tmp;
+            tmp.env = scene.env;
+            std::string err;
+            if (loadVEnv(bestVol->envVolume.venvPath, tmp, err)) {
+                scene.envBlender.blendTo(tmp.env, bestVol->envVolume.blendTime);
+            }
+        }
+        scene.envBlender.step(scene.env, dt);
     }
 
     bool loadVScatter(const std::string& relPath, aether::Scene& scene, std::string& err) const {

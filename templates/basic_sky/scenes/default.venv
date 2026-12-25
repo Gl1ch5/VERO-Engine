@@ -1,22 +1,17 @@
 {
-  "format": "vero.venv",
-  "version": "0.6.0",
-  "skyMode": "procedural",
-  "sunElevation": 42.0,
+  "format": "vero-venv",
+  "version": "0.6.1",
+  "skyMode": "hdri",
+  "hdri": "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+  "skyRotation": 0.45,
+  "skyIntensity": 1.2,
+  "sunElevation": 38.0,
   "sunAzimuth": 135.0,
-  "sunIntensity": 5.2,
+  "sunIntensity": 4.2,
   "sunColor": [
     1.0,
     0.96,
     0.89
   ],
-  "turbidity": 2.4,
-  "groundAlbedo": [
-    0.16,
-    0.17,
-    0.19
-  ],
-  "toneMap": "AgX",
-  "exposure": 1.0,
-  "fogDensity": 0.0
+  "turbidity": 2.6
 }

@@ -1,0 +1,36 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.1",
+  "name": "vero_grid_glass",
+  "role": "Architectural Physical Glass",
+  "albedo": [
+    0.96,
+    0.99,
+    1.0
+  ],
+  "roughness": 0.03,
+  "metallic": 0.0,
+  "ior": 1.5,
+  "transmission": 0.96,
+  "tlasMask": 2,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "glass",
+  "acoustic": {
+    "absorption": [
+      0.18,
+      0.06,
+      0.04
+    ],
+    "transmission": 0.28
+  }
+}

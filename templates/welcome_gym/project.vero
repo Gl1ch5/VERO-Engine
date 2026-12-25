@@ -1,0 +1,16 @@
+{
+  "format": "vero-project",
+  "name": "Welcome Gym",
+  "description": "Interactive VERO Studio 0.6.1 showcase gym: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio",
+  "icon": "icon.png",
+  "engine_version": "0.6.1",
+  "main_scene": "scenes/main.vscene",
+  "gameMode": "FirstPerson",
+  "render": {
+    "spp": 1,
+    "bounces": 3,
+    "reconstruct": "DLSS_RR",
+    "dlss_mode": "Quality",
+    "fog": true
+  }
+}

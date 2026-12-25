@@ -593,8 +593,8 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
 
         std::error_code ec;
         fs::create_directories(projDir, ec);
-        std::string tplId = params.has("template") ? params["template"].asStr("first_person") : "first_person";
-        if (tplId.empty()) tplId = "first_person";
+        std::string tplId = params.has("template") ? params["template"].asStr("welcome_gym") : "welcome_gym";
+        if (tplId.empty()) tplId = "welcome_gym";
         // Check user-downloaded templates first, then bundled templates next to launcher
         fs::path userTplDir = getDataRoot() / L"templates" / toWide(tplId);
         fs::path bundledTplDir = getExeDir() / L"templates" / toWide(tplId);
@@ -684,6 +684,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         std::error_code ec;
         struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
         static const TplMeta catalog[] = {
+            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.1 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip"},
             {"first_person", "First-Person Arena", "Unreal-style VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip"},
             {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"},
             {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"}

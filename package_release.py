@@ -57,6 +57,9 @@ def build_engine_zip():
         # VERO Grid PBR textures & materials
         n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "dev_textures"), "assets/dev_textures")
         n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "dev_materials"), "assets/dev_materials")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "hdri"), "assets/hdri")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "prefabs"), "assets/prefabs")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "engine", "assets", "scripts"), "assets/scripts")
 
         # Runtime fonts & LUTs
         n += add_dir(zf, os.path.join(RUNTIME_ASSETS, "assets", "fonts"), "assets/fonts")
@@ -85,6 +88,7 @@ def build_demo_zip():
     out_zip = os.path.join(RELEASE_DIR, f"VeroDemo-{VERSION}.zip")
     n = 0
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        n += add_dir(zf, os.path.join(REPO_ROOT, "templates", "welcome_gym"), "VeroDemo-WelcomeGym")
         n += add_dir(zf, os.path.join(REPO_ROOT, "templates", "first_person"), "VeroDemo-FirstPerson")
         n += add_file(zf, os.path.join(BUILD_OUT, "game.dll"), "VeroDemo-FirstPerson/bin/game.dll")
     sz_kb = os.path.getsize(out_zip) / 1024

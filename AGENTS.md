@@ -61,3 +61,12 @@ python3 package_release.py
 - **XPBD Cloth (`xpbd_cloth.hpp`) & Tearable Ropes**: 2D cloth grids + `breakTension` tearing.
 - **glTF Skeletal Animation (`skinning.comp`)**: `JOINTS_0`/`WEIGHTS_0`, skins, animation clips, GPU compute skinning + BLAS refit + previous-frame Object Motion Vectors + `Animator.play/stop`.
 - **Camera Sequencer (`.vseq`), Save/Load (`Save.*`), Export Build (`export_build.hpp`)**.
+
+
+## VERO Studio v0.6.1 Additions (WorldEnvironment, GameMode, CSG, Prefabs & Welcome Gym)
+- **Live Path Tracing Viewport & Real Profiler:** `ImGui::Image` binds `postprocess.comp` output (`imgFinal`, `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`) with debounced 150 ms resize (`slDLSSDGetOptimalSettings`), docked `Environment` (right) & `GPU Profiler` (bottom) tabs, compact no-tab-bar `Toolbar`, and real `vkCmdWriteTimestamp` pass timings + smoothed `dt` FPS/CPU ms.
+- **`WorldEnvironment` & `EnvironmentVolume`:** Godot-style scene entity managing Sky & HDRI (`engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr`), Sun, Tonemapping (`AgX / ACES / PBR Neutral / Reinhard`), Bloom/Fog, Weather, GI/Reflections, with smooth `WorldEnvironmentBlender` interpolation (`blendTime`, `blendDistance`) and soft triplanar `worldUV` blending in `common.glsl`.
+- **`GameMode` & `PlayerStart`:** Toolbar & `.vscene` selector (`FirstPerson`, `Vehicle`, `FreeCam`, `Custom`) spawning at primary `PlayerStart` on `Play` / `--play` and restoring the pre-Play scene snapshot on `Stop`.
+- **CSG Module (`engine/modules/csg/`):** BSP-CSG solver supporting `CSGCombiner`, `CSGBox`, `CSGCylinder`, `CSGSphere`, `CSGTorus`, `CSGPolygon` with `Union`, `Subtraction`, `Intersection`, `useCollision` (Jolt `MeshShape`), and `Bake to Static Mesh` (`.glb`).
+- **Blockout Primitives & Built-in Prefabs (`engine://prefabs/`):** 11 blockout shapes (`Cube`, `Plane`, `Sphere`, `Cylinder`, `Cone`, `Torus`, `Ramp`, `Stairs`, `Arch`, `Pipe`, `Corner`), 8 `engine://dev_materials/` (`blue`, `dark`, `light`, `orange`, `slate`, `green`, `glass`, `emissive`), 7 prefabs (`door_hinged`, `window_glass`, `wall_doorway`, `wall_window`, `pillar`, `crate_physics`, `lamp_panel`), and `Alt + Drag` gizmo duplication.
+- **Starter Template `Welcome Gym` (`templates/welcome_gym/`):** 6-zone interactive showcase gym + updated 40×40 m `Basic Sky`.

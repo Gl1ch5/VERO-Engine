@@ -265,7 +265,7 @@ async function initApp() {
     const desc = document.getElementById("new-proj-desc").value;
     const dir = document.getElementById("new-proj-dir").value;
     const icon = document.getElementById("new-proj-icon").value;
-    const res = await callNative("create_project", { name, description: desc, template: (document.getElementById("tpl-select") ? document.getElementById("tpl-select").value : "first_person"), targetDir: dir, iconPath: icon });
+    const res = await callNative("create_project", { name, description: desc, template: (document.getElementById("tpl-select") ? document.getElementById("tpl-select").value : "welcome_gym"), targetDir: dir, iconPath: icon });
     if (res.ok) {
       state.projects = res.projects;
       renderProjects();

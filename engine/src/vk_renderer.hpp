@@ -75,6 +75,7 @@ public:
     VkRenderPass imguiRenderPass = VK_NULL_HANDLE;
     VkDescriptorPool imguiDescPool = VK_NULL_HANDLE;
     bool imguiInitialized = false;
+    VkDescriptorSet viewportTexDesc = VK_NULL_HANDLE;
     bool swapchainNeedsRecreate = false;
     VkSemaphore semImageAvail = VK_NULL_HANDLE;
     VkSemaphore semRenderDone = VK_NULL_HANDLE;
@@ -108,7 +109,7 @@ public:
     // GPU Timestamp Profiler (VkQueryPool)
     struct GpuPassTimings {
         float grassTlasMs = 0.0f;
-        float radianceMs  = 0.0f;
+        float fluidMs     = 0.0f;
         float gbufferMs   = 0.0f;
         float pathtraceMs = 0.0f;
         float volFogMs    = 0.0f;
@@ -1184,13 +1185,57 @@ public:
         if (!ImGui_ImplVulkan_Init(&initInfo)) return false;
 
         imguiInitialized = true;
-        std::cout << "[VERO UI] Native Dear ImGui (Win32 + Vulkan) initialized [Press F11 to toggle].\n";
+        refreshViewportTexture();
+        std::cout << "[VERO UI] Native Dear ImGui (Win32 + Vulkan) initialized (VERO Studio Docking + Viewport Texture).\n";
         return true;
+    }
+
+    void clearViewportTexture() {
+        if (viewportTexDesc && imguiInitialized) {
+            ImGui_ImplVulkan_RemoveTexture(viewportTexDesc);
+            viewportTexDesc = VK_NULL_HANDLE;
+        }
+    }
+
+    void refreshViewportTexture() {
+        clearViewportTexture();
+        if (imguiInitialized && hdriSampler && imgFinal.view) {
+            viewportTexDesc = ImGui_ImplVulkan_AddTexture(hdriSampler, imgFinal.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
+    }
+
+    ImTextureID getViewportTextureId() const {
+        return reinterpret_cast<ImTextureID>(viewportTexDesc);
+    }
+
+    // Debounced viewport resize: updates display/render targets and slDLSSDGetOptimalSettings safely
+    void resizeViewport(uint32_t newW, uint32_t newH) {
+        newW = std::max(64u, newW);
+        newH = std::max(64u, newH);
+        if (newW == displayW && newH == displayH) return;
+        vk.vkDeviceWaitIdle(device);
+        displayW = newW;
+        displayH = newH;
+        sl.displayW = displayW;
+        sl.displayH = displayH;
+        sl.updateDlssResolution(reconstructMode);
+        renderW = std::max(64u, sl.renderW);
+        renderH = std::max(64u, sl.renderH);
+        destroyDisplayResTargets();
+        destroyRenderResTargets();
+        createRenderResTargets();
+        createDisplayResTargets();
+        vfxPass.updateResources(imgHdrOutput.view, displayW, displayH,
+                                imgHdrInput.view, renderW, renderH,
+                                gDepth.view, gReactiveMask.view);
+        updateAllDescriptorSets();
+        frameIndex = 0;
     }
 
     void shutdownImGui() {
         if (!imguiInitialized) return;
         vk.vkDeviceWaitIdle(device);
+        clearViewportTexture();
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
@@ -1200,6 +1245,9 @@ public:
 #endif
 
     void destroyDisplayResTargets() {
+#ifdef AETHER_ENABLE_IMGUI
+        clearViewportTexture();
+#endif
         destroyImage(imgHdrOutput);
         destroyImage(imgHud);
         destroyImage(imgFinal);
@@ -1305,12 +1353,15 @@ public:
     void createDisplayResTargets() {
         createStorageImage(imgHdrOutput, displayW, displayH, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
         createStorageImage(imgHud,       displayW, displayH, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        createStorageImage(imgFinal,     displayW, displayH, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        createStorageImage(imgFinal,     displayW, displayH, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
 
         VkMemoryPropertyFlags hostProps = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
         createBuffer(readbackBuf,   VkDeviceSize(displayW) * displayH * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, hostProps);
         createBuffer(hudStagingBuf, VkDeviceSize(displayW) * displayH * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, hostProps);
         std::memset(hudStagingBuf.mapped, 0, VkDeviceSize(displayW) * displayH * 4);
+#ifdef AETHER_ENABLE_IMGUI
+        refreshViewportTexture();
+#endif
     }
 
     void createDescriptorsAndPipelines() {
@@ -1723,7 +1774,7 @@ public:
                     return (ts[b] >= ts[a]) ? float(double(ts[b] - ts[a]) * toMs) : 0.0f;
                 };
                 gpuTimings.grassTlasMs = dtMs(0, 1);
-                gpuTimings.radianceMs  = dtMs(1, 2);
+                gpuTimings.fluidMs  = dtMs(1, 2);
                 gpuTimings.gbufferMs   = dtMs(2, 3);
                 gpuTimings.pathtraceMs = dtMs(3, 4);
                 gpuTimings.volFogMs    = dtMs(4, 5);
@@ -1970,8 +2021,16 @@ public:
             vk.vkCmdBlitImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                               swImg, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
 #ifdef AETHER_ENABLE_IMGUI
+            bool imgFinalSampledInImGui = false;
             if (drawImGui && imguiInitialized && imgIdx < swapFramebuffers.size()) {
-                // Single final VkRenderPass (loadOp = LOAD) for Dear ImGui — completely skipped when closed (0 FPS loss!)
+                // Transition postprocess.comp output (imgFinal) to SHADER_READ_ONLY_OPTIMAL so ImGui::Image samples live Path Tracing!
+                if (viewportTexDesc) {
+                    transitionImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                    VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+                    imgFinal.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    imgFinalSampledInImGui = true;
+                }
                 transitionImage(cmdBuf, swImg, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                 VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
@@ -1995,9 +2054,15 @@ public:
         }
 #endif
 
-        transitionImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                        VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
-                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        if (imgFinal.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            transitionImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        } else {
+            transitionImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        }
         imgFinal.layout = VK_IMAGE_LAYOUT_GENERAL;
         vk.vkEndCommandBuffer(cmdBuf);
 

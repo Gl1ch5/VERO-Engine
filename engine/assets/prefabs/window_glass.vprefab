@@ -1,0 +1,75 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.1",
+  "name": "WindowGlass",
+  "entities": [
+    {
+      "id": "window_frame",
+      "name": "WindowFrame",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            1.5,
+            0.2
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        }
+      }
+    },
+    {
+      "id": "window_pane",
+      "name": "WindowPane",
+      "parent": "window_frame",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.0,
+            1.3,
+            0.04
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box",
+          "tlasMask": 2
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.0,
+            0.65,
+            0.02
+          ]
+        }
+      }
+    }
+  ]
+}

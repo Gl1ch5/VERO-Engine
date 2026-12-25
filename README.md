@@ -8,11 +8,11 @@
 
 
 ### What's New in v0.6.1
-- **Physical Procedural Skybox (`Nishita` / `Rayleigh + Mie`)** with real-time sun elevation/azimuth, turbidity, ground albedo, and HDRI fallback.
-- **VERO Grid Prototype PBR Pack & Triplanar `worldUV`** — 6 tileable `1024×1024` PBR material sets (`engine://dev_materials/vero_grid_*.vmat`) with distortion-free `1.0M` world-space projection.
-- **Project Templates & VERO Hub Launcher** — built-in `First-Person Arena`, `Basic Sky`, and `Empty` templates, direct online template download in `VeroLauncher.exe`, project cloning, and `--play` / `--smoke-test` launch modes.
-- **Core Game & Editor Systems** — `miniaudio` 3D spatial audio, `Play/Pause/Stop` snapshot workflow, `Undo/Redo`, `ImGuizmo` (`W/E/R`), `Input Actions` + Windows `XInput`, Jolt sensor triggers, `DebugDraw`, ImGui `Console`, Physical Camera (EV100), and independent Post-Processing toggles.
-- **Modular Architecture & AI-First API** — `IVeroModule` plugin system (`engine/modules/vehicle_arcade/`), `AGENTS.md`, `docs/API_LLM.md`, JSON Schemas, and all 11 technical audit fixes (`BUG-001`..`BUG-011`).
+- **VERO Studio Docking Editor & Live Path Tracing Viewport** — Full Dear ImGui `docking` workspace (Obsidian Mono v2.3 dark monochrome, compact tabless `Toolbar`, docked `Environment` & `GPU Profiler` tabs with zero overlap), live `postprocess.comp` Path Tracing render directly inside the Viewport with 150ms debounced resize (`slDLSSDGetOptimalSettings`), overlays (`Grid`, `Colliders`, `ImGuizmo`) drawn on top, and real `vkCmdWriteTimestamp` + `dt` FPS/CPU/GPU telemetry.
+- **Godot-Style `WorldEnvironment`, Demo HDRI & Smooth Blending** — Dedicated `WorldEnvironment` entity (6 sections: Sky & `kloofendal_48d_partly_cloudy_puresky_2k.hdr`, Sun, Tonemapping & Camera, Glow/Bloom & Fog, Weather, Ambient/Reflections + `.venv` save), `EnvironmentVolume` + smooth `lerp`, and soft triplanar / 2-layer blending in `common.glsl`.
+- **`GameMode`, `PlayerStart`, CSG Modeling & Blockout Kit** — `GameMode` selector (`FirstPerson`/`Vehicle`/`FreeCam`/`Custom`), isolated `engine/modules/csg/` BSP-CSG solver (`Union`/`Subtraction`/`Intersection` + `.glb` bake), 11 parametric blockout primitives, 8 `vero_grid_*.vmat` materials (incl. Glass & Emissive), 7 built-in prefabs (`engine://prefabs/`), and `Alt + Drag` gizmo duplication with Undo/Redo.
+- **Next-Gen Modules (`engine/modules/`)** — `fluid_sim` (2D SWE + Foam + Buoyancy + DLSS RR `ReactiveMask`), `steam_audio` (`phonon.dll` + `miniaudio` fallback + `ImpactAudio`), `weather` (rain, auto-wetness, wind), XPBD Cloth with tearing, `physics_grabber`, GPU Skinning (`skinning.comp`), Camera Sequencer (`.vseq`), Save/Load, and Export Build.
+- **`Welcome Gym` Interactive Template (`templates/welcome_gym/`)** — 6-zone interactive showcase listed #1 (Recommended) in `VeroLauncher.exe`, alongside updated `Basic Sky`, `First-Person Arena`, and `Empty` templates.
 
 ## Philosophy
 

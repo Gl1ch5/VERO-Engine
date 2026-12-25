@@ -1,6 +1,6 @@
 {
   "format": "vero.vmat",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "name": "vero_grid_slate",
   "role": "Pillars / Structures / Machinery",
   "albedo": [
@@ -24,5 +24,14 @@
   ],
   "albedoTexture": "engine://dev_textures/vero_grid_slate/albedo.png",
   "normalTexture": "engine://dev_textures/vero_grid_slate/normal.png",
-  "roughnessTexture": "engine://dev_textures/vero_grid_slate/roughness.png"
+  "roughnessTexture": "engine://dev_textures/vero_grid_slate/roughness.png",
+  "surfaceType": "concrete",
+  "acoustic": {
+    "absorption": [
+      0.08,
+      0.12,
+      0.18
+    ],
+    "transmission": 0.04
+  }
 }
