@@ -161,7 +161,7 @@ function renderHierarchy() {
   const list = document.getElementById("hier-list");
   const count = document.getElementById("ent-count");
   if (!list) return;
-  const q = studio.hierFilter.trim().toLowerCase();
+  const q = (studio.hierarchyFilter || "").trim().toLowerCase();
   if (count) count.textContent = String(studio.entities.length);
 
   const byUid = new Map();
@@ -686,9 +686,39 @@ function renderContentBrowser() {
           <span class="asset-sub">${a.childCount || 1} part${(a.childCount || 1) > 1 ? "s" : ""}</span>
         </div>
         <div class="asset-name">${esc(a.name)}</div>
-        <div class="asset-sub">Click to Spawn</div>
+        <div class="asset-sub">Drag to Scene / Click</div>
       `;
+      card.onmousedown = (ev) => {
+        if (ev.button !== 0) return;
+        const startX = ev.clientX, startY = ev.clientY;
+        let dragging = false;
+        const ghost = document.getElementById("drag-ghost");
+        const onMove = (mv) => {
+          if (!dragging && Math.hypot(mv.clientX - startX, mv.clientY - startY) > 6) {
+            dragging = true;
+            card._wasDragged = true;
+            rpc("begin_prefab_drag", { uri: a.uri });
+            if (ghost) {
+              ghost.innerHTML = `<span class="drag-ghost-dot" style="background:#38bdf8;"></span><span>Spawn ${esc(a.name)}</span>`;
+              ghost.classList.remove("hidden");
+            }
+          }
+          if (dragging && ghost) {
+            ghost.style.left = `${mv.clientX + 14}px`;
+            ghost.style.top  = `${mv.clientY + 14}px`;
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          if (ghost) ghost.classList.add("hidden");
+          setTimeout(() => { card._wasDragged = false; }, 120);
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
       card.onclick = async () => {
+        if (card._wasDragged) return;
         const res = await rpc("spawn_prefab", { path: a.uri });
         if (res.ok) {
           if (res.id) studio.selectedId = res.id;
@@ -726,6 +756,11 @@ function renderContentBrowser() {
       card.onclick = () => showToast(`Script: ${a.uri}`);
     }
 
+    card.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (window.__openAssetContextMenu) window.__openAssetContextMenu(ev.clientX, ev.clientY, a);
+    };
     grid.appendChild(card);
   });
 }
@@ -841,13 +876,19 @@ function initStudio() {
   document.getElementById("sel-aov").onchange = (ev) => rpc("set_aov", { mode: +ev.target.value });
   document.getElementById("sel-dlss").onchange = (ev) => rpc("set_dlss", { mode: +ev.target.value });
 
-  // Add entity dropdown
+  // Add entity popover (anchored inside left panel, zero viewport overlap)
   const addMenu = document.getElementById("add-menu");
   document.getElementById("btn-add-menu").onclick = (ev) => {
     ev.stopPropagation();
     addMenu.hidden = !addMenu.hidden;
   };
-  window.addEventListener("click", () => { addMenu.hidden = true; });
+  const closeAdd = document.getElementById("btn-close-add");
+  if (closeAdd) closeAdd.onclick = () => { addMenu.hidden = true; };
+  window.addEventListener("click", (ev) => {
+    if (!addMenu.contains(ev.target) && ev.target.id !== "btn-add-menu") addMenu.hidden = true;
+    const ctxM = document.getElementById("asset-ctx-menu");
+    if (ctxM && !ctxM.contains(ev.target)) ctxM.hidden = true;
+  });
   addMenu.querySelectorAll("[data-spawn]").forEach(btn => {
     btn.onclick = async () => {
       addMenu.hidden = true;
@@ -857,6 +898,164 @@ function initStudio() {
       showToast(`Created ${btn.textContent}`);
     };
   });
+
+  // Project & Render Settings modal (temporarily hides Vulkan HWND while open)
+  const settingsModal = document.getElementById("settings-modal");
+  const openSettings = async () => {
+    addMenu.hidden = true;
+    await rpc("set_viewport_visible", { visible: false });
+    const res = await rpc("get_project_settings");
+    if (res && res.ok && res.settings) {
+      const s = res.settings;
+      document.getElementById("ps-bounces").value = s.bounces ?? 2;
+      document.getElementById("ps-spp").value = s.spp ?? 1;
+      document.getElementById("ps-dlss").value = String(s.dlssMode ?? 2);
+      document.getElementById("ps-tm").value = String(s.tonemapper ?? 0);
+      document.getElementById("ps-exp").value = (s.exposure ?? 0.92).toFixed(2);
+      document.getElementById("ps-hexp").value = (s.hdriExposure ?? 0.95).toFixed(2);
+      document.getElementById("ps-sun").value = (s.sunIntensity ?? 2.8).toFixed(1);
+      document.getElementById("ps-autoexp").checked = !!s.autoExposure;
+      document.getElementById("ps-fov").value = Math.round(s.fovDeg ?? 74);
+      document.getElementById("ps-fly").value = (s.flySpeed ?? 7.0).toFixed(1);
+      document.getElementById("ps-snap").checked = !!s.snapEnabled;
+      document.getElementById("ps-snappos").value = (s.snapPos ?? 0.5).toFixed(2);
+      document.getElementById("ps-snapang").value = Math.round(s.snapAngle ?? 15);
+      document.getElementById("ps-local").checked = !!s.gizmoLocal;
+    }
+    settingsModal.hidden = false;
+  };
+  const closeSettings = async () => {
+    settingsModal.hidden = true;
+    await rpc("set_viewport_visible", { visible: true });
+    requestAnimationFrame(syncViewportRect);
+  };
+  document.getElementById("btn-project-settings").onclick = openSettings;
+  document.getElementById("btn-close-settings").onclick = closeSettings;
+  document.getElementById("btn-cancel-settings").onclick = closeSettings;
+  document.getElementById("btn-apply-settings").onclick = async () => {
+    const payload = {
+      bounces: +document.getElementById("ps-bounces").value,
+      spp: +document.getElementById("ps-spp").value,
+      dlssMode: +document.getElementById("ps-dlss").value,
+      tonemapper: +document.getElementById("ps-tm").value,
+      exposure: +document.getElementById("ps-exp").value,
+      hdriExposure: +document.getElementById("ps-hexp").value,
+      sunIntensity: +document.getElementById("ps-sun").value,
+      autoExposure: document.getElementById("ps-autoexp").checked,
+      fovDeg: +document.getElementById("ps-fov").value,
+      flySpeed: +document.getElementById("ps-fly").value,
+      snapEnabled: document.getElementById("ps-snap").checked,
+      snapPos: +document.getElementById("ps-snappos").value,
+      snapAngle: +document.getElementById("ps-snapang").value,
+      gizmoLocal: document.getElementById("ps-local").checked,
+    };
+    await rpc("update_project_settings", payload);
+    studio.snapEnabled = payload.snapEnabled;
+    studio.snapPos = payload.snapPos;
+    studio.gizmoLocal = payload.gizmoLocal;
+    document.getElementById("btn-snap").classList.toggle("active", studio.snapEnabled);
+    document.getElementById("btn-gizmo-space").textContent = studio.gizmoLocal ? "L" : "W";
+    await closeSettings();
+    await refreshState();
+    showToast("Project Settings applied");
+  };
+
+  // Grid Snap & Local/World Space
+  studio.snapEnabled = false;
+  studio.snapPos = 0.5;
+  studio.gizmoLocal = false;
+  const pushSnap = () => rpc("set_snap", { enabled: studio.snapEnabled, pos: studio.snapPos, angle: 15, local: studio.gizmoLocal });
+  document.getElementById("btn-snap").onclick = () => {
+    studio.snapEnabled = !studio.snapEnabled;
+    document.getElementById("btn-snap").classList.toggle("active", studio.snapEnabled);
+    pushSnap();
+    showToast(`Grid Snap ${studio.snapEnabled ? `ON (${studio.snapPos}m)` : "OFF"}`);
+  };
+  document.getElementById("sel-snap-pos").onchange = (ev) => {
+    studio.snapPos = +ev.target.value;
+    if (!studio.snapEnabled) {
+      studio.snapEnabled = true;
+      document.getElementById("btn-snap").classList.add("active");
+    }
+    pushSnap();
+    showToast(`Snap step: ${studio.snapPos}m`);
+  };
+  document.getElementById("btn-gizmo-space").onclick = () => {
+    studio.gizmoLocal = !studio.gizmoLocal;
+    document.getElementById("btn-gizmo-space").textContent = studio.gizmoLocal ? "L" : "W";
+    document.getElementById("btn-gizmo-space").classList.toggle("active", studio.gizmoLocal);
+    pushSnap();
+    showToast(`Gizmo Space: ${studio.gizmoLocal ? "Local" : "World"}`);
+  };
+
+  // Bottom dock collapse/expand toggle
+  let dockCollapsed = false;
+  const dockEl = document.getElementById("bottom-dock");
+  const toggleDockBtn = document.getElementById("btn-toggle-dock");
+  toggleDockBtn.onclick = () => {
+    dockCollapsed = !dockCollapsed;
+    dockEl.classList.toggle("dock-collapsed", dockCollapsed);
+    centerCol.style.gridTemplateRows = dockCollapsed ? "30px 1fr 0px 34px" : "30px 1fr 5px 220px";
+    toggleDockBtn.innerHTML = dockCollapsed
+      ? `<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>`
+      : `<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
+    requestAnimationFrame(syncViewportRect);
+    setTimeout(syncViewportRect, 60);
+  };
+
+  // Quick New Scene button + Assets Right-Click Context Menu
+  const createNamedScene = async () => {
+    const nm = `scene_${Math.floor(Date.now() / 1000) % 10000}`;
+    const res = await rpc("create_scene", { name: nm, open: true });
+    if (res && res.ok) {
+      await refreshAssets();
+      await refreshState();
+      showToast(`Created & opened ${nm}.vscene`);
+    }
+  };
+  document.getElementById("btn-new-scene").onclick = createNamedScene;
+
+  let ctxTargetAsset = null;
+  const ctxMenu = document.getElementById("asset-ctx-menu");
+  window.__openAssetContextMenu = (x, y, asset) => {
+    ctxTargetAsset = asset || null;
+    const delBtn = document.getElementById("ctx-del-asset");
+    if (delBtn) delBtn.style.display = (asset && asset.uri && !asset.uri.startsWith("engine://")) ? "block" : "none";
+    ctxMenu.hidden = false;
+    const mw = 175, mh = 155;
+    ctxMenu.style.left = `${Math.min(x, window.innerWidth - mw - 8)}px`;
+    ctxMenu.style.top  = `${Math.min(y, window.innerHeight - mh - 8)}px`;
+  };
+  document.getElementById("dock-content").oncontextmenu = (ev) => {
+    ev.preventDefault();
+    window.__openAssetContextMenu(ev.clientX, ev.clientY, null);
+  };
+  ctxMenu.querySelectorAll("[data-ctx]").forEach(btn => {
+    btn.onclick = async () => {
+      ctxMenu.hidden = true;
+      const act = btn.dataset.ctx;
+      if (act === "new_scene") {
+        await createNamedScene();
+      } else if (act === "new_mat") {
+        const nm = `mat_${Math.floor(Date.now() / 1000) % 10000}`;
+        await rpc("create_material", { name: nm });
+        await refreshAssets();
+        showToast(`Created ${nm}.vmat`);
+      } else if (act === "new_script") {
+        const nm = `script_${Math.floor(Date.now() / 1000) % 10000}`;
+        await rpc("create_script", { name: nm });
+        await refreshAssets();
+        showToast(`Created ${nm}.js`);
+      } else if (act === "refresh") {
+        await refreshAssets();
+        showToast("Assets refreshed");
+      } else if (act === "delete" && ctxTargetAsset) {
+        const r = await rpc("delete_asset", { uri: ctxTargetAsset.uri });
+        if (r && r.ok) { await refreshAssets(); showToast(`Deleted ${ctxTargetAsset.name}`); }
+      }
+    };
+  });
+  setInterval(() => { if (studio.activeDock === "console") refreshLogs(); }, 1500);
 
   // Hierarchy footer
   document.getElementById("btn-dup-ent").onclick = async () => {

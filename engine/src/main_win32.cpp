@@ -144,11 +144,24 @@ static std::string g_matDragUri;
 static uint32_t g_matDragHoverId = 0;
 static vero::MaterialComponent g_matDragSaved{};
 static bool g_matDragHasSaved = false;
+static bool g_prefabDragActive = false;
+static std::string g_prefabDragUri;
 static bool g_gizmoDragging = false;
+static bool g_studioVpVisible = true;
+static bool g_snapEnabled = false;
+static float g_snapPos = 0.5f;
+static float g_snapAngle = 15.0f;
+static bool g_gizmoLocal = false;
+static bool g_gizmoStretchMode = false;
+static int g_stretchAxis = -1; // 0=X, 1=Y, 2=Z
+static int g_stretchSign = 0;  // +1 or -1
+static Vec3 g_stretchStartPos{};
+static Vec3 g_stretchStartScale{};
+static ImVec2 g_stretchStartMouse{};
 
 static void pushGizmoModeEvent() {
     if (!g_useWebStudio) return;
-    int m = (g_gizmoOp == ImGuizmo::ROTATE) ? 1 : (g_gizmoOp == ImGuizmo::SCALE ? 2 : 0);
+    int m = g_gizmoStretchMode ? 3 : ((g_gizmoOp == ImGuizmo::ROTATE) ? 1 : (g_gizmoOp == ImGuizmo::SCALE ? 2 : 0));
     g_studioWebView.pushEvent("gizmo_mode", "{\"op\":" + std::to_string(m) + "}");
 }
 
@@ -169,7 +182,7 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
             Mat4 projM = Mat4::projMatrix(std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f), vpW / vpH, 0.05f, 300.0f);
             Mat4 modelM = sel->transform.computeLocalMatrix();
 
-            // 1. Crisp 3D OBB selection wireframe highlight around selected entity
+            // 1. Exact Shape Selection Wireframe (Sphere / Cylinder / Box-CSG)
             ImDrawList* dl = ImGui::GetForegroundDrawList();
             auto projectPt = [&](const Vec3& wp, ImVec2& out) -> bool {
                 Vec3 rel = wp - scene.camera.position;
@@ -184,53 +197,156 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
                 out = ImVec2(sx * vpW, sy * vpH);
                 return true;
             };
-            Vec3 hs = sel->transform.scale * 0.505f;
+            Vec3 hs = sel->transform.scale * 0.506f;
             auto qRot = [](const vero::Quat& q, const Vec3& v) -> Vec3 {
                 Vec3 u{q.x, q.y, q.z};
                 Vec3 t = cross(u, v) * 2.0f;
                 return v + t * q.w + cross(u, t);
             };
             sel->transform.syncQuatFromEuler();
-            ImVec2 pts[8];
-            bool ok[8];
-            const float signs[8][3] = {
-                {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
-                {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
+            ImU32 selCol = IM_COL32(255, 196, 72, 240);
+            std::string prim = sel->meshRenderer.enabled ? sel->meshRenderer.primitive : "box";
+
+            auto drawRing = [&](int axisA, int axisB, float yOff, int segs) {
+                ImVec2 prev{};
+                bool prevOk = false;
+                for (int i = 0; i <= segs; ++i) {
+                    float ang = float(i) / float(segs) * 6.2831853f;
+                    float ca = std::cos(ang), sa = std::sin(ang);
+                    float c[3] = {0.0f, yOff, 0.0f};
+                    c[axisA] = ca * ((axisA == 0) ? hs.x : (axisA == 1 ? hs.y : hs.z));
+                    c[axisB] = sa * ((axisB == 0) ? hs.x : (axisB == 1 ? hs.y : hs.z));
+                    Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, {c[0], c[1], c[2]});
+                    ImVec2 p{};
+                    bool okp = projectPt(wp, p);
+                    if (okp && prevOk) dl->AddLine(prev, p, selCol, 2.0f);
+                    prev = p; prevOk = okp;
+                }
             };
-            for (int i = 0; i < 8; ++i) {
-                Vec3 lp{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
-                Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, lp);
-                ok[i] = projectPt(wp, pts[i]);
-            }
-            const int edges[12][2] = {
-                {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
-            };
-            ImU32 selCol = IM_COL32(255, 196, 72, 235);
-            for (auto& e : edges) {
-                if (ok[e[0]] && ok[e[1]]) dl->AddLine(pts[e[0]], pts[e[1]], selCol, 2.0f);
+
+            if (prim == "sphere") {
+                drawRing(0, 2, 0.0f, 36);
+                drawRing(0, 1, 0.0f, 36);
+                drawRing(2, 1, 0.0f, 36);
+            } else if (prim == "cylinder") {
+                drawRing(0, 2,  hs.y, 32);
+                drawRing(0, 2, -hs.y, 32);
+                const float dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+                for (auto& d : dirs) {
+                    ImVec2 p0{}, p1{};
+                    Vec3 w0 = sel->transform.position + qRot(sel->transform.rotationQuat, {d[0]*hs.x, -hs.y, d[1]*hs.z});
+                    Vec3 w1 = sel->transform.position + qRot(sel->transform.rotationQuat, {d[0]*hs.x,  hs.y, d[1]*hs.z});
+                    if (projectPt(w0, p0) && projectPt(w1, p1)) dl->AddLine(p0, p1, selCol, 2.0f);
+                }
+            } else {
+                ImVec2 pts[8];
+                bool ok[8];
+                const float signs[8][3] = {
+                    {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
+                    {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
+                };
+                for (int i = 0; i < 8; ++i) {
+                    Vec3 lp{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
+                    Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, lp);
+                    ok[i] = projectPt(wp, pts[i]);
+                }
+                const int edges[12][2] = {
+                    {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
+                };
+                for (auto& e : edges) {
+                    if (ok[e[0]] && ok[e[1]]) dl->AddLine(pts[e[0]], pts[e[1]], selCol, 2.0f);
+                }
             }
 
-            // 2. Interactive 3D Transform Gizmo (Translate / Rotate / Scale)
-            ImGuizmo::SetOrthographic(false);
-            ImGuizmo::SetDrawlist(dl);
-            ImGuizmo::SetRect(0.0f, 0.0f, vpW, vpH);
-            if (ImGuizmo::Manipulate(viewM.m, projM.m, g_gizmoOp, ImGuizmo::WORLD, modelM.m)) {
-                if (!g_gizmoDragging && g_projPtr) {
-                    g_gizmoDragging = true;
-                    g_undoStack.pushUndo("Gizmo Transform", g_projPtr->serializeVSceneString(*g_ecsPtr));
+            // 2. Godot-style CSG / Box Face-Stretch Handles (Mode 3) OR ImGuizmo Transform Gizmo
+            if (g_gizmoStretchMode) {
+                ImGuiIO& io = ImGui::GetIO();
+                const Vec3 axes[3] = {
+                    qRot(sel->transform.rotationQuat, {1,0,0}),
+                    qRot(sel->transform.rotationQuat, {0,1,0}),
+                    qRot(sel->transform.rotationQuat, {0,0,1})
+                };
+                const ImU32 axCol[3] = {
+                    IM_COL32(255, 92, 92, 245),
+                    IM_COL32(92, 235, 130, 245),
+                    IM_COL32(96, 170, 255, 245)
+                };
+                int hoveredAx = -1, hoveredSg = 0;
+                for (int a = 0; a < 3; ++a) {
+                    float hExtent = (a == 0 ? hs.x : (a == 1 ? hs.y : hs.z));
+                    for (int sg : {-1, 1}) {
+                        Vec3 faceWp = sel->transform.position + axes[a] * (float(sg) * hExtent);
+                        ImVec2 fp{};
+                        if (!projectPt(faceWp, fp)) continue;
+                        float d2 = (io.MousePos.x - fp.x)*(io.MousePos.x - fp.x) + (io.MousePos.y - fp.y)*(io.MousePos.y - fp.y);
+                        bool isAct = (g_stretchAxis == a && g_stretchSign == sg);
+                        bool isHov = (d2 <= 121.0f);
+                        if (isHov && g_stretchAxis < 0) { hoveredAx = a; hoveredSg = sg; }
+                        float rad = (isAct || isHov) ? 7.5f : 5.5f;
+                        dl->AddCircleFilled(fp, rad, isAct ? IM_COL32(255, 255, 255, 255) : axCol[a]);
+                        dl->AddCircle(fp, rad + 1.0f, IM_COL32(15, 15, 18, 230), 16, 1.5f);
+                    }
                 }
-                float t[3], r[3], sc[3];
-                ImGuizmo::DecomposeMatrixToComponents(modelM.m, t, r, sc);
-                sel->transform.position = {t[0], t[1], t[2]};
-                sel->transform.rotationEulerDeg = {r[0], r[1], r[2]};
-                sel->transform.scale = {std::max(0.01f, sc[0]), std::max(0.01f, sc[1]), std::max(0.01f, sc[2])};
-                sel->transform.syncQuatFromEuler();
-                g_ecsPtr->dirty = true;
-                g_ecsPtr->dirtyFlags.transformDirty = true;
-                g_ecsPtr->dirtyFlags.tlasDirty = true;
-            } else if (g_gizmoDragging && !ImGuizmo::IsUsing()) {
-                g_gizmoDragging = false;
-                g_studioWebView.pushEvent("scene_changed", "{}");
+                if (g_stretchAxis < 0 && hoveredAx >= 0 && io.MouseClicked[0]) {
+                    g_stretchAxis = hoveredAx;
+                    g_stretchSign = hoveredSg;
+                    g_stretchStartPos = sel->transform.position;
+                    g_stretchStartScale = sel->transform.scale;
+                    g_stretchStartMouse = io.MousePos;
+                    if (g_projPtr) g_undoStack.pushUndo("CSG Stretch", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                } else if (g_stretchAxis >= 0 && io.MouseDown[0]) {
+                    Vec3 axisDir = axes[g_stretchAxis] * float(g_stretchSign);
+                    ImVec2 p0{}, p1{};
+                    if (projectPt(g_stretchStartPos, p0) && projectPt(g_stretchStartPos + axisDir, p1)) {
+                        ImVec2 sd{p1.x - p0.x, p1.y - p0.y};
+                        float sdLen2 = sd.x*sd.x + sd.y*sd.y;
+                        if (sdLen2 > 4.0f) {
+                            ImVec2 dm{io.MousePos.x - g_stretchStartMouse.x, io.MousePos.y - g_stretchStartMouse.y};
+                            float delta = (dm.x * sd.x + dm.y * sd.y) / sdLen2;
+                            if (g_snapEnabled && g_snapPos > 0.01f) delta = std::round(delta / g_snapPos) * g_snapPos;
+                            Vec3 sc = g_stretchStartScale;
+                            float& comp = (g_stretchAxis == 0) ? sc.x : (g_stretchAxis == 1 ? sc.y : sc.z);
+                            float newComp = std::max(0.1f, comp + delta);
+                            float actualDelta = newComp - comp;
+                            comp = newComp;
+                            sel->transform.scale = sc;
+                            sel->transform.position = g_stretchStartPos + axisDir * (actualDelta * 0.5f);
+                            g_ecsPtr->dirty = true;
+                            g_ecsPtr->dirtyFlags.transformDirty = true;
+                            g_ecsPtr->dirtyFlags.tlasDirty = true;
+                        }
+                    }
+                } else if (g_stretchAxis >= 0 && !io.MouseDown[0]) {
+                    g_stretchAxis = -1;
+                    g_stretchSign = 0;
+                    g_studioWebView.pushEvent("scene_changed", "{}");
+                }
+            } else {
+                ImGuizmo::SetOrthographic(false);
+                ImGuizmo::SetDrawlist(dl);
+                ImGuizmo::SetRect(0.0f, 0.0f, vpW, vpH);
+                float snapVals[3] = {g_snapPos, g_snapPos, g_snapPos};
+                if (g_gizmoOp == ImGuizmo::ROTATE) snapVals[0] = g_snapAngle;
+                const float* snapPtr = g_snapEnabled ? snapVals : nullptr;
+                ImGuizmo::MODE gMode = g_gizmoLocal ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+                if (ImGuizmo::Manipulate(viewM.m, projM.m, g_gizmoOp, gMode, modelM.m, nullptr, snapPtr)) {
+                    if (!g_gizmoDragging && g_projPtr) {
+                        g_gizmoDragging = true;
+                        g_undoStack.pushUndo("Gizmo Transform", g_projPtr->serializeVSceneString(*g_ecsPtr));
+                    }
+                    float t[3], r[3], sc[3];
+                    ImGuizmo::DecomposeMatrixToComponents(modelM.m, t, r, sc);
+                    sel->transform.position = {t[0], t[1], t[2]};
+                    sel->transform.rotationEulerDeg = {r[0], r[1], r[2]};
+                    sel->transform.scale = {std::max(0.01f, sc[0]), std::max(0.01f, sc[1]), std::max(0.01f, sc[2])};
+                    sel->transform.syncQuatFromEuler();
+                    g_ecsPtr->dirty = true;
+                    g_ecsPtr->dirtyFlags.transformDirty = true;
+                    g_ecsPtr->dirtyFlags.tlasDirty = true;
+                } else if (g_gizmoDragging && !ImGuizmo::IsUsing()) {
+                    g_gizmoDragging = false;
+                    g_studioWebView.pushEvent("scene_changed", "{}");
+                }
             }
         }
     }
@@ -246,6 +362,9 @@ static void syncViewportChildBounds() {
         int cw = std::max(64, int(crc.right - crc.left));
         int ch = std::max(64, int(crc.bottom - crc.top));
         SetWindowPos(g_viewportHwnd, HWND_TOP, 0, 0, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    } else if (!g_studioVpVisible) {
+        ShowWindow(g_viewportHwnd, SW_HIDE);
+        return;
     } else {
         int x = g_studioVpRect.left;
         int y = g_studioVpRect.top;
@@ -371,15 +490,17 @@ static LRESULT CALLBACK ViewportWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             if (g_playState != PlayState::Playing && !g_imguiOpen) {
                 if (!g_vpFlyMode) {
                     if (wp == VK_SPACE) {
-                        if (g_gizmoOp == ImGuizmo::TRANSLATE) g_gizmoOp = ImGuizmo::ROTATE;
-                        else if (g_gizmoOp == ImGuizmo::ROTATE) g_gizmoOp = ImGuizmo::SCALE;
-                        else g_gizmoOp = ImGuizmo::TRANSLATE;
+                        if (!g_gizmoStretchMode && g_gizmoOp == ImGuizmo::TRANSLATE) g_gizmoOp = ImGuizmo::ROTATE;
+                        else if (!g_gizmoStretchMode && g_gizmoOp == ImGuizmo::ROTATE) g_gizmoOp = ImGuizmo::SCALE;
+                        else if (!g_gizmoStretchMode && g_gizmoOp == ImGuizmo::SCALE) g_gizmoStretchMode = true;
+                        else { g_gizmoStretchMode = false; g_gizmoOp = ImGuizmo::TRANSLATE; }
                         pushGizmoModeEvent();
                         return 0;
                     }
-                    if (wp == 'W') { g_gizmoOp = ImGuizmo::TRANSLATE; pushGizmoModeEvent(); return 0; }
-                    if (wp == 'E') { g_gizmoOp = ImGuizmo::ROTATE; pushGizmoModeEvent(); return 0; }
-                    if (wp == 'R') { g_gizmoOp = ImGuizmo::SCALE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'W') { g_gizmoStretchMode = false; g_gizmoOp = ImGuizmo::TRANSLATE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'E') { g_gizmoStretchMode = false; g_gizmoOp = ImGuizmo::ROTATE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'R') { g_gizmoStretchMode = false; g_gizmoOp = ImGuizmo::SCALE; pushGizmoModeEvent(); return 0; }
+                    if (wp == 'T') { g_gizmoStretchMode = true; pushGizmoModeEvent(); return 0; }
                     if (wp == 'F') { g_requestFocusSelected = true; return 0; }
                     if (wp == VK_DELETE) { g_requestDeleteSelected = true; return 0; }
                 }
@@ -561,6 +682,79 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
+
+    // F11 in Play Mode (or when WebView2 VERO Studio is active): show sleek In-Game Graphics/DLSS/PT Settings Overlay
+    if (g_useWebStudio || g_playState == PlayState::Playing) {
+        ImGui::SetNextWindowPos(ImVec2(24.0f, 24.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(340.0f, 430.0f), ImGuiCond_FirstUseEver);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.055f, 0.058f, 0.068f, 0.94f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.12f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 12.0f));
+        if (ImGui::Begin("VERO Graphics & DLSS [F11]", &g_imguiOpen, ImGuiWindowFlags_NoCollapse)) {
+            ImGui::TextColored(ImVec4(0.92f, 0.94f, 0.98f, 1.0f), "%.0f FPS  |  %.2f ms  |  %s",
+                               smoothFps, smoothMs, renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH");
+            ImGui::TextDisabled("Render: %ux%u -> Display: %ux%u", renderer.renderW, renderer.renderH, renderer.displayW, renderer.displayH);
+            ImGui::Separator();
+
+            const char* dlssItems[] = {"Performance", "Balanced", "Quality", "DLAA", "Native"};
+            int dm = int(renderer.sl.dlssMode);
+            if (ImGui::Combo("DLSS-RR Scale", &dm, dlssItems, 5)) {
+                renderer.setDlssMode(static_cast<aether::DlssMode>(dm));
+            }
+            const char* recItems[] = {"NVIDIA DLSS-RR", "SVGF Built-in", "Raw PT (Off)"};
+            int rm = int(renderer.reconstructMode);
+            if (ImGui::Combo("Reconstruct", &rm, recItems, 3)) {
+                renderer.reconstructMode = static_cast<aether::ReconstructMode>(rm);
+            }
+            const char* refItems[] = {"Off", "On", "On + Boost"};
+            int rfm = int(renderer.sl.reflexMode);
+            if (ImGui::Combo("NVIDIA Reflex", &rfm, refItems, 3)) {
+                renderer.sl.reflexMode = static_cast<aether::ReflexMode>(rfm);
+            }
+            ImGui::Separator();
+            if (ImGui::SliderInt("PT Bounces", &renderer.ptBounces, 1, 8)) {
+                std::lock_guard<std::mutex> lk(scene.mtx); scene.resetHistory = true;
+            }
+            if (ImGui::SliderInt("Samples / Pixel", &renderer.ptSpp, 1, 8)) {
+                std::lock_guard<std::mutex> lk(scene.mtx); scene.resetHistory = true;
+            }
+            const char* aovItems[] = {"Final PT", "GI", "Reflections", "AO", "Normals", "Albedo", "Direct"};
+            {
+                std::lock_guard<std::mutex> lk(scene.mtx);
+                if (ImGui::Combo("Debug AOV", &scene.env.debugMode, aovItems, 7)) {
+                    scene.dirty = true; scene.resetHistory = true;
+                }
+                const char* tmItems[] = {"AgX", "ACES", "Neutral", "Reinhard"};
+                if (ImGui::Combo("Tonemapper", &scene.env.tonemapper, tmItems, 4)) {
+                    scene.dirty = true;
+                }
+                if (ImGui::SliderFloat("Exposure", &scene.env.exposure, 0.2f, 3.0f, "%.2f")) {
+                    scene.dirty = true;
+                }
+                if (ImGui::Checkbox("Auto Exposure", &scene.env.autoExposure)) {
+                    scene.dirty = true;
+                }
+                ImGui::SliderFloat("Camera FOV", &scene.camera.fovDeg, 50.0f, 110.0f, "%.0f deg");
+            }
+            ImGui::Separator();
+            if (g_playState == PlayState::Playing) {
+                if (ImGui::Button("Resume Game [F11]", ImVec2(-1, 30))) g_toggleImGui = true;
+                if (g_useWebStudio && ImGui::Button("Exit to VERO Studio [Esc]", ImVec2(-1, 28))) {
+                    g_imguiOpen = false;
+                    g_requestStop = true;
+                }
+            } else {
+                if (ImGui::Button("Close Overlay [F11]", ImVec2(-1, 30))) g_toggleImGui = true;
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(2);
+        ImGui::Render();
+        (void)player; (void)hwnd;
+        return;
+    }
 
     if (!g_cliPlayMode && g_ecsPtr && g_projPtr) {
         static bool s_callbacksBound = false;
@@ -854,7 +1048,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.2.2 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2.3 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -1018,7 +1212,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.2", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.3", MB_ICONERROR);
         return 1;
     }
 
@@ -1164,7 +1358,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.2.2 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2.3 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -1217,10 +1411,33 @@ int main(int argc, char** argv) {
             g_matDragHoverId = 0;
             g_matDragHasSaved = false;
         };
+        studioRpcCtx.onBeginPrefabDrag = [](const std::string& uri) {
+            g_prefabDragActive = true;
+            g_prefabDragUri = uri;
+        };
+        studioRpcCtx.onSetViewportVisible = [](bool vis) {
+            g_studioVpVisible = vis;
+            syncViewportChildBounds();
+        };
+        studioRpcCtx.onSetSnap = [](bool en, float ps, float as, bool loc) {
+            g_snapEnabled = en;
+            g_snapPos = ps;
+            g_snapAngle = as;
+            g_gizmoLocal = loc;
+        };
+        studioRpcCtx.snapEnabled = &g_snapEnabled;
+        studioRpcCtx.snapPos = &g_snapPos;
+        studioRpcCtx.snapAngle = &g_snapAngle;
+        studioRpcCtx.gizmoLocal = &g_gizmoLocal;
         studioRpcCtx.onSetGizmoOp = [](int op) {
-            if (op == 1) g_gizmoOp = ImGuizmo::ROTATE;
-            else if (op == 2) g_gizmoOp = ImGuizmo::SCALE;
-            else g_gizmoOp = ImGuizmo::TRANSLATE;
+            if (op == 3) {
+                g_gizmoStretchMode = true;
+            } else {
+                g_gizmoStretchMode = false;
+                if (op == 1) g_gizmoOp = ImGuizmo::ROTATE;
+                else if (op == 2) g_gizmoOp = ImGuizmo::SCALE;
+                else g_gizmoOp = ImGuizmo::TRANSLATE;
+            }
             pushGizmoModeEvent();
         };
 
@@ -1560,6 +1777,57 @@ int main(int argc, char** argv) {
             }
         }
 
+        // Cross-boundary Prefab Drag-and-Drop (WebView2 Content Browser -> 3D Viewport spawn at drop point)
+        if (g_prefabDragActive && g_useWebStudio && g_viewportHwnd && g_playState != PlayState::Playing) {
+            bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            POINT pt{};
+            GetCursorPos(&pt);
+            ScreenToClient(g_viewportHwnd, &pt);
+            RECT vrc{};
+            GetClientRect(g_viewportHwnd, &vrc);
+            bool inVp = (pt.x >= 0 && pt.y >= 0 && pt.x < vrc.right && pt.y < vrc.bottom);
+            if (inVp) SetCursor(LoadCursorA(nullptr, IDC_CROSS));
+            if (!lmbDown) {
+                if (inVp && !g_prefabDragUri.empty()) {
+                    float vw = float(std::max(1L, vrc.right - vrc.left));
+                    float vh = float(std::max(1L, vrc.bottom - vrc.top));
+                    float ndcX = (2.0f * (float(pt.x) + 0.5f) / vw) - 1.0f;
+                    float ndcY = 1.0f - (2.0f * (float(pt.y) + 0.5f) / vh);
+                    Vec3 r, u, f;
+                    float tanHalf = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+                    scene.camera.getBasis(r, u, f);
+                    Vec3 rayDir = normalize(f + r * (ndcX * (vw / vh) * tanHalf) + u * (ndcY * tanHalf));
+                    Vec3 dropPos = scene.camera.position + rayDir * 6.0f;
+                    // Intersect ground plane y=0 if looking downward
+                    if (rayDir.y < -0.05f && scene.camera.position.y > 0.05f) {
+                        float tGround = -scene.camera.position.y / rayDir.y;
+                        if (tGround > 0.5f && tGround < 40.0f) dropPos = scene.camera.position + rayDir * tGround;
+                    }
+                    if (g_snapEnabled && g_snapPos > 0.01f) {
+                        dropPos.x = std::round(dropPos.x / g_snapPos) * g_snapPos;
+                        dropPos.y = std::round(dropPos.y / g_snapPos) * g_snapPos;
+                        dropPos.z = std::round(dropPos.z / g_snapPos) * g_snapPos;
+                    }
+                    g_undoStack.pushUndo("Drop Prefab", projectSys.serializeVSceneString(ecs));
+                    if (auto* root = projectSys.instantiatePrefab(g_prefabDragUri, ecs, nullptr, nullptr)) {
+                        Vec3 delta = dropPos - root->transform.position;
+                        root->transform.position = dropPos;
+                        for (auto& ce : ecs.entities) {
+                            if (ce.parentUid == root->uid) ce.transform.position = ce.transform.position + delta;
+                        }
+                        ecs.dirty = true;
+                        ecs.dirtyFlags.setAll();
+                        g_studioState.selectedEntityId = root->id;
+                        VERO_LOG_INFO("STUDIO", "Dropped prefab %s at (%.1f, %.1f, %.1f)", g_prefabDragUri.c_str(), dropPos.x, dropPos.y, dropPos.z);
+                        g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(root->id) + "}");
+                        g_studioWebView.pushEvent("scene_changed", "{}");
+                    }
+                }
+                g_prefabDragActive = false;
+                g_prefabDragUri.clear();
+            }
+        }
+
         // Camera & Movement: Editor RMB+WASD Free-Fly (exact camera basis!) vs Play Mode PlayerController
         if (g_useWebStudio && g_playState != PlayState::Playing && !g_imguiOpen) {
             {
@@ -1809,7 +2077,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.2\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.3\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
@@ -1909,7 +2177,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.2.2 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2.3 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

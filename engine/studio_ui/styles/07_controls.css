@@ -102,3 +102,66 @@
 }
 .drag-ghost.hidden { display: none; }
 .drag-ghost-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); }
+
+/* Left-Docked Add Entity Popover (zero overlap with Vulkan Viewport HWND) */
+.add-popover {
+  position: fixed; left: 8px; top: 46px; width: 236px; max-height: calc(100vh - 60px);
+  z-index: 900; background: #121215; border: var(--border-strong); border-radius: 10px;
+  box-shadow: 0 16px 36px rgba(0,0,0,0.72); display: flex; flex-direction: column; overflow: hidden;
+}
+.add-popover[hidden] { display: none; }
+.add-popover-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border-bottom: var(--border); font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-1);
+}
+.add-popover-body { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.add-menu-cat {
+  font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--text-3); margin-top: 4px; padding-left: 2px;
+}
+.add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.add-grid .dropdown-item {
+  background: var(--bg-elev); border: var(--border); border-radius: 6px;
+  padding: 6px 8px; font-size: 11px; text-align: left;
+}
+.add-grid .dropdown-item:hover { background: var(--bg-active); border-color: rgba(255,255,255,0.18); }
+
+/* Viewport Snap & Space Controls */
+.vp-mini-select {
+  background: var(--bg-elev); color: var(--text-1); border: var(--border);
+  border-radius: 5px; font-size: 11px; font-family: var(--font-mono);
+  padding: 2px 5px; height: 22px; outline: none; cursor: pointer;
+}
+.vp-space-btn { font-family: var(--font-mono); font-size: 11px; font-weight: 700; width: 24px; }
+.dock-collapsed .cb-layout, .dock-collapsed .console-list, .dock-collapsed .panel-body { display: none !important; }
+
+/* Project Settings Modal */
+.settings-backdrop {
+  position: fixed; inset: 0; z-index: 1200; background: rgba(5, 5, 7, 0.82);
+  display: flex; align-items: center; justify-content: center;
+}
+.settings-backdrop[hidden] { display: none; }
+.settings-card {
+  width: 640px; max-width: 92vw; background: #111215; border: var(--border-strong);
+  border-radius: 12px; box-shadow: 0 24px 64px rgba(0,0,0,0.75); overflow: hidden;
+}
+.settings-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: var(--border); font-size: 13px; font-weight: 600; color: var(--text-1);
+}
+.settings-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 16px; }
+.settings-col { display: flex; flex-direction: column; gap: 6px; }
+.settings-foot {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 12px 16px; border-top: var(--border); background: #0c0d0f;
+}
+
+/* Assets Right-Click Context Menu */
+.ctx-menu {
+  position: fixed; z-index: 1100; min-width: 170px; padding: 5px;
+  background: #141519; border: var(--border-strong); border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0,0,0,0.7);
+}
+.ctx-menu[hidden] { display: none; }
+.ctx-sep { height: 1px; background: var(--line); margin: 4px 2px; }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>VERO Studio</title>
-  <link rel="stylesheet" href="style.css?v=0.6.2.2" />
+  <link rel="stylesheet" href="style.css?v=0.6.2.3" />
 </head>
 <body>
   <div class="studio-shell" id="studio-shell">
@@ -16,6 +16,9 @@
           <span class="brand-title">VERO</span>
           <span class="scene-badge" id="scene-name">main.vscene</span>
         </div>
+        <button class="tb-icon-btn" id="btn-project-settings" title="Project & Render Settings (Bounces, DLSS, Grid, Physics)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
         <div class="tb-sep"></div>
         <button class="tb-icon-btn" id="btn-save" title="Save Scene (Ctrl+S)">
           <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -27,41 +30,31 @@
           <svg viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
         </button>
         <div class="tb-sep"></div>
-        <div class="dropdown-wrap">
-          <button class="tb-icon-btn" id="btn-add-menu" title="Add Entity">
-            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </button>
-          <div class="dropdown-menu" id="add-menu" hidden>
-            <button class="dropdown-item" data-spawn="box">Cube</button>
-            <button class="dropdown-item" data-spawn="sphere">Sphere</button>
-            <button class="dropdown-item" data-spawn="cylinder">Cylinder</button>
-            <button class="dropdown-item" data-spawn="plane">Plane</button>
-            <button class="dropdown-item" data-spawn="light">Point Light</button>
-            <button class="dropdown-item" data-spawn="empty">Empty Node</button>
-          </div>
-        </div>
+        <button class="tb-icon-btn" id="btn-add-menu" title="Add Entity / CSG / Light (24 Elements)">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
       </div>
 
       <!-- Center: Play / Pause / Step / Stop Icon Transport -->
       <div class="tb-group">
         <div class="transport-group">
-          <button class="tb-icon-btn primary" id="btn-play" title="Play (Esc to Stop)">
+          <button class="tb-icon-btn primary" id="btn-play" title="Play Scene (Esc to Stop, F11 Graphics Menu)">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>
           </button>
-          <button class="tb-icon-btn" id="btn-pause" title="Pause">
+          <button class="tb-icon-btn" id="btn-pause" title="Pause Simulation">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
           </button>
-          <button class="tb-icon-btn" id="btn-step" title="Step Frame">
+          <button class="tb-icon-btn" id="btn-step" title="Step Single Frame">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5,5 15,12 5,19"/><rect x="17" y="5" width="2.5" height="14" rx="1"/></svg>
           </button>
-          <button class="tb-icon-btn stop-btn" id="btn-stop" title="Stop">
+          <button class="tb-icon-btn stop-btn" id="btn-stop" title="Stop & Restore Scene">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
           </button>
         </div>
       </div>
 
       <div class="tb-group">
-        <select class="tb-select" id="sel-aov" title="Render Pass / AOV">
+        <select class="tb-select" id="sel-aov" title="Debug Render Pass / AOV">
           <option value="0">Final</option>
           <option value="1">GI</option>
           <option value="2">Refl</option>
@@ -70,16 +63,63 @@
           <option value="5">Albedo</option>
           <option value="6">Direct</option>
         </select>
-        <select class="tb-select" id="sel-dlss" title="DLSS-RR Quality">
+        <select class="tb-select" id="sel-dlss" title="NVIDIA DLSS Ray Reconstruction Quality">
           <option value="0">DLSS Perf</option>
           <option value="1">DLSS Bal</option>
           <option value="2">DLSS Qual</option>
           <option value="3">DLAA</option>
           <option value="4">Native</option>
         </select>
-        <span class="telemetry-pill" id="telemetry-pill">-- FPS</span>
+        <span class="telemetry-pill" id="telemetry-pill" title="Real-Time FPS, Frame Time & Ray Tracing Backend">-- FPS</span>
       </div>
     </header>
+
+    <!-- Anchored Add-Entity Popover strictly inside Left Panel (never clipped by Vulkan HWND!) -->
+    <div class="add-popover" id="add-menu" hidden>
+      <div class="add-popover-head">
+        <span>Add to Scene</span>
+        <button class="vp-tool-btn" id="btn-close-add" title="Close">&times;</button>
+      </div>
+      <div class="add-popover-body">
+        <div class="add-menu-cat">Primitives</div>
+        <div class="add-grid">
+          <button class="dropdown-item" data-spawn="box">Cube</button>
+          <button class="dropdown-item" data-spawn="sphere">Sphere</button>
+          <button class="dropdown-item" data-spawn="cylinder">Cylinder</button>
+          <button class="dropdown-item" data-spawn="plane">Plane</button>
+          <button class="dropdown-item" data-spawn="pillar">Pillar</button>
+          <button class="dropdown-item" data-spawn="ramp">Ramp</button>
+          <button class="dropdown-item" data-spawn="stairs">Stairs</button>
+          <button class="dropdown-item" data-spawn="arch">Arch Beam</button>
+        </div>
+        <div class="add-menu-cat">CSG &amp; Architecture</div>
+        <div class="add-grid">
+          <button class="dropdown-item" data-spawn="csg_box">CSG Box</button>
+          <button class="dropdown-item" data-spawn="csg_wall">CSG Wall</button>
+          <button class="dropdown-item" data-spawn="csg_floor">CSG Floor</button>
+          <button class="dropdown-item" data-spawn="csg_doorway">Door Frame</button>
+          <button class="dropdown-item" data-spawn="csg_window">Window</button>
+          <button class="dropdown-item" data-spawn="glass_panel">Glass Panel</button>
+          <button class="dropdown-item" data-spawn="steel_beam">Steel Beam</button>
+          <button class="dropdown-item" data-spawn="pedestal">Pedestal</button>
+        </div>
+        <div class="add-menu-cat">Lights &amp; Volumes</div>
+        <div class="add-grid">
+          <button class="dropdown-item" data-spawn="light">Point Light</button>
+          <button class="dropdown-item" data-spawn="area_light">Area Light</button>
+          <button class="dropdown-item" data-spawn="spot_light">Spot Light</button>
+          <button class="dropdown-item" data-spawn="emissive_strip">LED Strip</button>
+          <button class="dropdown-item" data-spawn="trigger_zone">Trigger Zone</button>
+        </div>
+        <div class="add-menu-cat">Gameplay &amp; Physics</div>
+        <div class="add-grid">
+          <button class="dropdown-item" data-spawn="phys_crate">Physics Crate</button>
+          <button class="dropdown-item" data-spawn="phys_sphere">Physics Ball</button>
+          <button class="dropdown-item" data-spawn="player_start">Player Start</button>
+          <button class="dropdown-item" data-spawn="empty">Empty Node</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Main 3-Column Workspace -->
     <main class="workspace" id="workspace">
@@ -94,10 +134,10 @@
           <div class="hierarchy-list" id="hier-list"></div>
         </div>
         <div class="hierarchy-footer">
-          <button class="tb-icon-btn" id="btn-dup-ent" title="Duplicate Selected">
+          <button class="tb-icon-btn" id="btn-dup-ent" title="Duplicate Selected Entity">
             <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
-          <button class="tb-icon-btn stop-btn" id="btn-del-ent" title="Delete Selected (Del)">
+          <button class="tb-icon-btn stop-btn" id="btn-del-ent" title="Delete Selected Entity (Del)">
             <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
           </button>
         </div>
@@ -107,41 +147,61 @@
       <section class="center-col" id="center-col">
         <div class="vp-bar" id="viewport-bar">
           <div class="vp-group">
-            <button class="vp-tool-btn active" id="gizmo-move" data-gizmo="0" title="Move (W / Space)">
+            <button class="vp-tool-btn active" id="gizmo-move" data-gizmo="0" title="Move Tool (W / Space)">
               <svg viewBox="0 0 24 24"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
             </button>
-            <button class="vp-tool-btn" id="gizmo-rot" data-gizmo="1" title="Rotate (E / Space)">
+            <button class="vp-tool-btn" id="gizmo-rot" data-gizmo="1" title="Rotate Tool (E / Space)">
               <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
             </button>
-            <button class="vp-tool-btn" id="gizmo-scale" data-gizmo="2" title="Scale (R / Space)">
+            <button class="vp-tool-btn" id="gizmo-scale" data-gizmo="2" title="Scale Tool (R / Space)">
               <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             </button>
+            <button class="vp-tool-btn" id="gizmo-stretch" data-gizmo="3" title="CSG Face-Stretch Handles (T / Space) — Drag any side like Godot">
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/><circle cx="12" cy="21" r="1.5" fill="currentColor"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/></svg>
+            </button>
+            <div class="tb-sep"></div>
+            <button class="vp-tool-btn" id="btn-snap" title="Toggle Grid Snap (Magnet)">
+              <svg viewBox="0 0 24 24"><path d="M6 3v7a6 6 0 0 0 12 0V3"/><line x1="4" y1="7" x2="8" y2="7"/><line x1="16" y1="7" x2="20" y2="7"/></svg>
+            </button>
+            <select class="vp-mini-select" id="sel-snap-pos" title="Grid Snap Step (meters)">
+              <option value="0.1">0.1m</option>
+              <option value="0.25">0.25m</option>
+              <option value="0.5" selected>0.5m</option>
+              <option value="1.0">1.0m</option>
+            </select>
+            <button class="vp-tool-btn vp-space-btn" id="btn-gizmo-space" title="Toggle World / Local Transform Space">W</button>
           </div>
           <div class="vp-group">
-            <svg viewBox="0 0 24 24" class="vp-mini-ico" title="Fly Speed (Scroll)"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-            <input type="range" id="vp-speed" min="1" max="30" step="0.5" value="7" title="Camera Fly Speed" />
+            <svg viewBox="0 0 24 24" class="vp-mini-ico" title="Camera Fly Speed (RMB + Scroll)"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <input type="range" id="vp-speed" min="1" max="30" step="0.5" value="7" title="Camera Fly Speed (m/s)" />
             <span id="vp-speed-val" class="mono-val">7.0</span>
-            <button class="vp-tool-btn" id="btn-reset-cam" title="Reset Camera">
+            <button class="vp-tool-btn" id="btn-reset-cam" title="Reset Editor Camera">
               <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             </button>
           </div>
         </div>
 
         <div class="vp-slot" id="viewport-slot"></div>
-        <div class="dock-resizer" id="dock-resizer"></div>
+        <div class="dock-resizer" id="dock-resizer" title="Drag to resize bottom panel"></div>
 
         <!-- Bottom Dock: Content Browser / Console / GPU Profiler -->
         <div class="bottom-dock panel" id="bottom-dock">
           <div class="panel-header">
             <div class="panel-tabs">
-              <button class="panel-tab active" data-dock="content">Assets</button>
-              <button class="panel-tab" data-dock="console">Console</button>
-              <button class="panel-tab" data-dock="profiler">Profiler</button>
+              <button class="panel-tab active" data-dock="content" title="Project & Engine Assets (Right-click for New Scene/Material/Script)">Assets</button>
+              <button class="panel-tab" data-dock="console" title="Engine & Editor Console Logs">Console</button>
+              <button class="panel-tab" data-dock="profiler" title="GPU & Path Tracing Profiler">Profiler</button>
             </div>
             <div class="tb-group">
               <input class="search-box dock-search" type="text" id="cb-search" placeholder="Search assets..." />
+              <button class="tb-icon-btn" id="btn-new-scene" title="New Scene (.vscene)">
+                <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+              </button>
               <button class="tb-icon-btn" id="btn-refresh-assets" title="Refresh Assets">
                 <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+              <button class="tb-icon-btn" id="btn-toggle-dock" title="Collapse / Expand Bottom Panel">
+                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
             </div>
           </div>
@@ -171,8 +231,8 @@
       <aside class="panel panel-right" id="right-panel">
         <div class="panel-header">
           <div class="panel-tabs">
-            <button class="panel-tab active" data-right="inspector">Inspector</button>
-            <button class="panel-tab" data-right="environment">World</button>
+            <button class="panel-tab active" data-right="inspector" title="Selected Entity Inspector">Inspector</button>
+            <button class="panel-tab" data-right="environment" title="World Sky, HDRI & Lighting">World</button>
           </div>
         </div>
         <div class="panel-body" id="right-inspector"></div>
@@ -181,8 +241,62 @@
     </main>
   </div>
 
+  <!-- Project & Render Settings Modal (temporarily hides Vulkan HWND while open) -->
+  <div class="settings-backdrop" id="settings-modal" hidden>
+    <div class="settings-card">
+      <div class="settings-head">
+        <span>Project &amp; Render Settings</span>
+        <button class="tb-icon-btn" id="btn-close-settings" title="Close Settings">&times;</button>
+      </div>
+      <div class="settings-body">
+        <div class="settings-col">
+          <div class="insp-title">Path Tracing &amp; DLSS</div>
+          <div class="prop-row"><span class="prop-label">PT Bounces</span><input class="prop-input" type="number" id="ps-bounces" min="1" max="8" value="2" /></div>
+          <div class="prop-row"><span class="prop-label">Samples / Pixel</span><input class="prop-input" type="number" id="ps-spp" min="1" max="16" value="1" /></div>
+          <div class="prop-row"><span class="prop-label">DLSS-RR Scale</span>
+            <select class="prop-select" id="ps-dlss">
+              <option value="0">Performance</option><option value="1">Balanced</option><option value="2">Quality</option><option value="3">DLAA</option><option value="4">Native</option>
+            </select>
+          </div>
+          <div class="prop-row"><span class="prop-label">Tonemapper</span>
+            <select class="prop-select" id="ps-tm">
+              <option value="0">AgX</option><option value="1">ACES Filmic</option><option value="2">Neutral</option><option value="3">Reinhard</option>
+            </select>
+          </div>
+          <div class="prop-row"><span class="prop-label">Exposure</span><input class="prop-input" type="number" id="ps-exp" step="0.05" min="0.1" max="5" value="0.92" /></div>
+          <div class="prop-row"><span class="prop-label">HDRI Exposure</span><input class="prop-input" type="number" id="ps-hexp" step="0.05" min="0.1" max="5" value="0.95" /></div>
+          <div class="prop-row"><span class="prop-label">Sun Intensity</span><input class="prop-input" type="number" id="ps-sun" step="0.1" min="0" max="15" value="2.8" /></div>
+          <div class="prop-row"><span class="prop-label">Auto Exposure</span><input type="checkbox" id="ps-autoexp" /></div>
+        </div>
+        <div class="settings-col">
+          <div class="insp-title">Viewport, Gizmo &amp; Grid</div>
+          <div class="prop-row"><span class="prop-label">Camera FOV</span><input class="prop-input" type="number" id="ps-fov" min="40" max="120" value="74" /></div>
+          <div class="prop-row"><span class="prop-label">Fly Speed (m/s)</span><input class="prop-input" type="number" id="ps-fly" step="0.5" min="1" max="30" value="7" /></div>
+          <div class="prop-row"><span class="prop-label">Grid Snap</span><input type="checkbox" id="ps-snap" /></div>
+          <div class="prop-row"><span class="prop-label">Snap Step (m)</span><input class="prop-input" type="number" id="ps-snappos" step="0.05" min="0.05" max="10" value="0.5" /></div>
+          <div class="prop-row"><span class="prop-label">Angle Snap (deg)</span><input class="prop-input" type="number" id="ps-snapang" step="5" min="1" max="90" value="15" /></div>
+          <div class="prop-row"><span class="prop-label">Local Gizmo</span><input type="checkbox" id="ps-local" /></div>
+        </div>
+      </div>
+      <div class="settings-foot">
+        <button class="tb-btn" id="btn-cancel-settings">Cancel</button>
+        <button class="tb-btn primary" id="btn-apply-settings">Apply Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-Click Context Menu for Assets / Scenes -->
+  <div class="ctx-menu" id="asset-ctx-menu" hidden>
+    <button class="dropdown-item" data-ctx="new_scene">New Scene (.vscene)</button>
+    <button class="dropdown-item" data-ctx="new_mat">New Material (.vmat)</button>
+    <button class="dropdown-item" data-ctx="new_script">New Script (.js)</button>
+    <div class="ctx-sep"></div>
+    <button class="dropdown-item" data-ctx="refresh">Refresh Assets</button>
+    <button class="dropdown-item stop-btn" data-ctx="delete" id="ctx-del-asset">Delete Asset</button>
+  </div>
+
   <div id="drag-ghost" class="drag-ghost hidden"></div>
   <div id="toast" class="toast" hidden></div>
-  <script src="app.js?v=0.6.2.2"></script>
+  <script src="app.js?v=0.6.2.3"></script>
 </body>
 </html>

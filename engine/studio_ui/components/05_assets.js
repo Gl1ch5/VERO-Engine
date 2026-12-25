@@ -92,9 +92,39 @@ function renderContentBrowser() {
           <span class="asset-sub">${a.childCount || 1} part${(a.childCount || 1) > 1 ? "s" : ""}</span>
         </div>
         <div class="asset-name">${esc(a.name)}</div>
-        <div class="asset-sub">Click to Spawn</div>
+        <div class="asset-sub">Drag to Scene / Click</div>
       `;
+      card.onmousedown = (ev) => {
+        if (ev.button !== 0) return;
+        const startX = ev.clientX, startY = ev.clientY;
+        let dragging = false;
+        const ghost = document.getElementById("drag-ghost");
+        const onMove = (mv) => {
+          if (!dragging && Math.hypot(mv.clientX - startX, mv.clientY - startY) > 6) {
+            dragging = true;
+            card._wasDragged = true;
+            rpc("begin_prefab_drag", { uri: a.uri });
+            if (ghost) {
+              ghost.innerHTML = `<span class="drag-ghost-dot" style="background:#38bdf8;"></span><span>Spawn ${esc(a.name)}</span>`;
+              ghost.classList.remove("hidden");
+            }
+          }
+          if (dragging && ghost) {
+            ghost.style.left = `${mv.clientX + 14}px`;
+            ghost.style.top  = `${mv.clientY + 14}px`;
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          if (ghost) ghost.classList.add("hidden");
+          setTimeout(() => { card._wasDragged = false; }, 120);
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
       card.onclick = async () => {
+        if (card._wasDragged) return;
         const res = await rpc("spawn_prefab", { path: a.uri });
         if (res.ok) {
           if (res.id) studio.selectedId = res.id;
@@ -132,6 +162,11 @@ function renderContentBrowser() {
       card.onclick = () => showToast(`Script: ${a.uri}`);
     }
 
+    card.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (window.__openAssetContextMenu) window.__openAssetContextMenu(ev.clientX, ev.clientY, a);
+    };
     grid.appendChild(card);
   });
 }

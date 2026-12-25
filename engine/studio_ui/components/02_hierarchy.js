@@ -30,7 +30,7 @@ function renderHierarchy() {
   const list = document.getElementById("hier-list");
   const count = document.getElementById("ent-count");
   if (!list) return;
-  const q = studio.hierFilter.trim().toLowerCase();
+  const q = (studio.hierarchyFilter || "").trim().toLowerCase();
   if (count) count.textContent = String(studio.entities.length);
 
   const byUid = new Map();

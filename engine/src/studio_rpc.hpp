@@ -45,8 +45,15 @@ struct StudioRpcContext {
     std::function<void()> onRedo;
     std::function<void(const std::string&)> onOpenScene;
     std::function<void(const std::string&)> onBeginMaterialDrag;
-    std::function<void(int)> onSetGizmoOp; // 0=Translate, 1=Rotate, 2=Scale
+    std::function<void(const std::string&)> onBeginPrefabDrag;
+    std::function<void(int)> onSetGizmoOp; // 0=Translate, 1=Rotate, 2=Scale, 3=CSG Face-Stretch
+    std::function<void(bool)> onSetViewportVisible;
+    std::function<void(bool, float, float, bool)> onSetSnap;
     int* gizmoOp = nullptr;
+    bool* snapEnabled = nullptr;
+    float* snapPos = nullptr;
+    float* snapAngle = nullptr;
+    bool* gizmoLocal = nullptr;
 };
 
 inline aether::Json studioVec3Json(const aether::Vec3& v) {
@@ -341,6 +348,9 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
     if (method == "select_entity") {
         uint32_t id = params.get("id") ? uint32_t(params.get("id")->asNum(0)) : 0u;
         if (ctx.selectedEntityId) *ctx.selectedEntityId = id;
+        if (ctx.ecs && id != 0) {
+            if (auto* e = ctx.ecs->findById(id)) VERO_LOG_INFO("STUDIO", "Selected #%u (%s)", id, e->name.c_str());
+        }
         return resp.dump();
     }
 
@@ -354,6 +364,7 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
                 ctx.player->feetPos = ent->transform.position - fwd * dist - aether::Vec3{0.0f, 1.65f, 0.0f};
                 std::lock_guard<std::mutex> lk(ctx.scene->mtx);
                 ctx.scene->camera.position = ctx.player->feetPos + aether::Vec3{0.0f, 1.65f, 0.0f};
+                VERO_LOG_INFO("STUDIO", "Focused camera on #%u (%s)", id, ent->name.c_str());
             }
         }
         return resp.dump();
@@ -363,32 +374,107 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
         if (!ctx.ecs || !ctx.proj) { resp["ok"] = false; return resp.dump(); }
         std::string kind = params.get("kind") ? params.get("kind")->asStr("box") : "box";
         if (ctx.undoStack) ctx.undoStack->pushUndo("Create " + kind, ctx.proj->serializeVSceneString(*ctx.ecs));
-        auto& ne = ctx.ecs->createEntity(kind == "light" ? "PointLight" : (kind == "empty" ? "Empty" : "New_" + kind));
+        auto& ne = ctx.ecs->createEntity("New_" + kind);
         if (ctx.scene) {
             aether::Vec3 r, u, f;
             ctx.scene->camera.getBasis(r, u, f);
-            ne.transform.position = ctx.scene->camera.position + f * 4.0f;
+            ne.transform.position = ctx.scene->camera.position + f * 4.5f;
+            if (ctx.snapEnabled && *ctx.snapEnabled && ctx.snapPos && *ctx.snapPos > 0.01f) {
+                float s = *ctx.snapPos;
+                ne.transform.position.x = std::round(ne.transform.position.x / s) * s;
+                ne.transform.position.y = std::round(ne.transform.position.y / s) * s;
+                ne.transform.position.z = std::round(ne.transform.position.z / s) * s;
+            }
         }
-        if (kind == "light") {
-            ne.light.enabled = true;
-            ne.light.lightType = "point";
-            ne.light.color = {1.0f, 0.95f, 0.85f};
-            ne.light.intensity = 10.0f;
-        } else if (kind != "empty") {
+        auto setupMesh = [&](const char* nm, const char* prim, aether::Vec3 sc, const char* mat, bool dyn = false, float mass = 10.0f) {
+            ne.name = nm;
+            ne.transform.scale = sc;
             ne.meshRenderer.enabled = true;
-            ne.meshRenderer.primitive = kind;
+            ne.meshRenderer.primitive = prim;
             ne.material.enabled = true;
-            ne.material.materialPath = "engine://dev_materials/vero_grid_orange.vmat";
+            ne.material.materialPath = mat;
             ne.material.albedo = {1.0f, 1.0f, 1.0f};
             ne.material.roughness = 0.35f;
             ne.material.worldUV = true;
             ne.collider.enabled = true;
-            ne.collider.shape = (kind == "sphere") ? "sphere" : "box";
-            ne.collider.halfExtents = {0.5f, 0.5f, 0.5f};
+            ne.collider.shape = (std::string(prim) == "sphere") ? "sphere" : "box";
+            ne.collider.halfExtents = sc * 0.5f;
+            if (dyn) {
+                ne.rigidBody.enabled = true;
+                ne.rigidBody.motionType = BodyMotionType::Dynamic;
+                ne.rigidBody.mass = mass;
+            }
+        };
+        if (kind == "light") {
+            ne.name = "PointLight";
+            ne.light.enabled = true; ne.light.lightType = "point";
+            ne.light.color = {1.0f, 0.95f, 0.85f}; ne.light.intensity = 14.0f;
+        } else if (kind == "area_light") {
+            setupMesh("AreaLightPanel", "box", {2.4f, 0.12f, 1.2f}, "engine://dev_materials/vero_grid_emissive.vmat");
+            ne.material.emissive = {1.0f, 0.97f, 0.92f}; ne.material.emissiveStrength = 8.0f;
+            ne.light.enabled = true; ne.light.lightType = "point";
+            ne.light.color = {1.0f, 0.97f, 0.92f}; ne.light.intensity = 18.0f;
+        } else if (kind == "spot_light") {
+            ne.name = "SpotLight";
+            ne.light.enabled = true; ne.light.lightType = "spot";
+            ne.light.color = {0.92f, 0.96f, 1.0f}; ne.light.intensity = 22.0f;
+        } else if (kind == "emissive_strip") {
+            setupMesh("EmissiveStrip", "box", {4.0f, 0.10f, 0.25f}, "engine://dev_materials/vero_grid_emissive.vmat");
+            ne.material.emissive = {0.85f, 0.93f, 1.0f}; ne.material.emissiveStrength = 10.0f;
+        } else if (kind == "trigger_zone") {
+            setupMesh("TriggerZone", "box", {3.0f, 2.5f, 3.0f}, "engine://dev_materials/vero_grid_green.vmat");
+            ne.collider.isTrigger = true;
+        } else if (kind == "player_start") {
+            ne.name = "PlayerStart";
+            ne.playerStart.enabled = true; ne.playerStart.isPrimary = false;
+        } else if (kind == "empty") {
+            ne.name = "EmptyNode";
+        } else if (kind == "sphere") {
+            setupMesh("Sphere", "sphere", {1.0f, 1.0f, 1.0f}, "engine://dev_materials/vero_grid_blue.vmat");
+        } else if (kind == "cylinder") {
+            setupMesh("Cylinder", "cylinder", {1.0f, 2.0f, 1.0f}, "engine://dev_materials/vero_grid_slate.vmat");
+        } else if (kind == "plane") {
+            setupMesh("Plane", "box", {6.0f, 0.10f, 6.0f}, "engine://dev_materials/vero_grid_dark.vmat");
+        } else if (kind == "pillar") {
+            setupMesh("Pillar", "cylinder", {0.7f, 4.0f, 0.7f}, "engine://dev_materials/vero_grid_light.vmat");
+        } else if (kind == "ramp") {
+            setupMesh("Ramp", "box", {3.0f, 0.35f, 5.0f}, "engine://dev_materials/vero_grid_orange.vmat");
+            ne.transform.rotationEulerDeg = {-18.0f, 0.0f, 0.0f};
+            ne.transform.syncQuatFromEuler();
+        } else if (kind == "stairs") {
+            setupMesh("StairsBlock", "box", {2.5f, 1.2f, 3.2f}, "engine://dev_materials/vero_grid_slate.vmat");
+        } else if (kind == "arch") {
+            setupMesh("ArchBeam", "box", {4.0f, 0.65f, 0.7f}, "engine://dev_materials/vero_grid_light.vmat");
+        } else if (kind == "csg_box") {
+            setupMesh("CSG_Box", "box", {2.0f, 2.0f, 2.0f}, "engine://dev_materials/vero_grid_orange.vmat");
+        } else if (kind == "csg_wall") {
+            setupMesh("CSG_Wall", "box", {5.0f, 3.2f, 0.35f}, "engine://dev_materials/vero_grid_light.vmat");
+        } else if (kind == "csg_floor") {
+            setupMesh("CSG_Floor", "box", {8.0f, 0.3f, 8.0f}, "engine://dev_materials/vero_grid_dark.vmat");
+        } else if (kind == "csg_doorway") {
+            setupMesh("CSG_DoorFrame", "box", {1.6f, 2.6f, 0.35f}, "engine://dev_materials/vero_grid_slate.vmat");
+        } else if (kind == "csg_window") {
+            setupMesh("CSG_Window", "box", {2.4f, 1.6f, 0.12f}, "engine://dev_materials/vero_grid_glass.vmat");
+            ne.material.roughness = 0.04f; ne.material.transmission = 0.92f;
+        } else if (kind == "glass_panel") {
+            setupMesh("GlassPanel", "box", {3.0f, 2.4f, 0.08f}, "engine://dev_materials/vero_grid_glass.vmat");
+            ne.material.roughness = 0.03f; ne.material.transmission = 0.94f;
+        } else if (kind == "steel_beam") {
+            setupMesh("SteelBeam", "box", {6.0f, 0.35f, 0.35f}, "engine://dev_materials/vero_grid_dark.vmat");
+            ne.material.metallic = 0.85f; ne.material.roughness = 0.25f;
+        } else if (kind == "pedestal") {
+            setupMesh("Pedestal", "box", {1.4f, 0.9f, 1.4f}, "engine://dev_materials/vero_grid_slate.vmat");
+        } else if (kind == "phys_crate") {
+            setupMesh("PhysicsCrate", "box", {0.9f, 0.9f, 0.9f}, "engine://dev_materials/vero_grid_orange.vmat", true, 12.0f);
+        } else if (kind == "phys_sphere") {
+            setupMesh("PhysicsSphere", "sphere", {0.8f, 0.8f, 0.8f}, "engine://dev_materials/vero_grid_blue.vmat", true, 8.0f);
+        } else {
+            setupMesh("Cube", "box", {1.0f, 1.0f, 1.0f}, "engine://dev_materials/vero_grid_orange.vmat");
         }
         if (ctx.selectedEntityId) *ctx.selectedEntityId = ne.id;
         ctx.ecs->dirty = true;
         ctx.ecs->dirtyFlags.setAll();
+        VERO_LOG_INFO("STUDIO", "Created %s (#%u)", ne.name.c_str(), ne.id);
         resp["id"] = double(ne.id);
         return resp.dump();
     }
@@ -567,8 +653,13 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
 
     if (method == "set_aov") {
         if (ctx.scene) {
+            int mode = params.get("mode") ? std::clamp(int(params.get("mode")->asNum(0)), 0, 6) : 0;
             std::lock_guard<std::mutex> lk(ctx.scene->mtx);
-            ctx.scene->env.debugMode = params.get("mode") ? int(params.get("mode")->asNum(0)) : 0;
+            ctx.scene->env.debugMode = mode;
+            ctx.scene->dirty = true;
+            ctx.scene->resetHistory = true;
+            static const char* kAovNames[7] = {"Final PT", "GI", "Reflections", "AO", "Normals", "Albedo", "Direct"};
+            VERO_LOG_INFO("STUDIO", "Render Pass -> %s (mode=%d)", kAovNames[mode], mode);
         }
         return resp.dump();
     }
@@ -577,6 +668,7 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
         if (ctx.renderer) {
             int m = params.get("mode") ? int(params.get("mode")->asNum(0)) : 0;
             ctx.renderer->setDlssMode(static_cast<aether::DlssMode>(std::clamp(m, 0, 4)));
+            VERO_LOG_INFO("STUDIO", "DLSS-RR mode -> %d", m);
         }
         return resp.dump();
     }
@@ -605,9 +697,157 @@ inline std::string handleStudioRpc(StudioRpcContext& ctx, const std::string& met
         return resp.dump();
     }
 
+    if (method == "begin_prefab_drag") {
+        std::string uri = params.get("uri") ? params.get("uri")->asStr("") : "";
+        if (!uri.empty() && ctx.onBeginPrefabDrag) ctx.onBeginPrefabDrag(uri);
+        return resp.dump();
+    }
+
+    if (method == "set_viewport_visible") {
+        bool vis = params.get("visible") ? params.get("visible")->asBool(true) : true;
+        if (ctx.onSetViewportVisible) ctx.onSetViewportVisible(vis);
+        return resp.dump();
+    }
+
+    if (method == "set_snap") {
+        bool en = params.get("enabled") ? params.get("enabled")->asBool(ctx.snapEnabled ? *ctx.snapEnabled : false) : (ctx.snapEnabled ? *ctx.snapEnabled : false);
+        float ps = params.get("pos") ? float(params.get("pos")->asNum(ctx.snapPos ? *ctx.snapPos : 0.5f)) : (ctx.snapPos ? *ctx.snapPos : 0.5f);
+        float as = params.get("angle") ? float(params.get("angle")->asNum(ctx.snapAngle ? *ctx.snapAngle : 15.0f)) : (ctx.snapAngle ? *ctx.snapAngle : 15.0f);
+        bool loc = params.get("local") ? params.get("local")->asBool(ctx.gizmoLocal ? *ctx.gizmoLocal : false) : (ctx.gizmoLocal ? *ctx.gizmoLocal : false);
+        if (ctx.onSetSnap) ctx.onSetSnap(en, std::clamp(ps, 0.05f, 10.0f), std::clamp(as, 1.0f, 90.0f), loc);
+        VERO_LOG_INFO("STUDIO", "Snap %s (grid=%.2fm, rot=%.0fdeg, %s)", en ? "ON" : "OFF", ps, as, loc ? "Local" : "World");
+        return resp.dump();
+    }
+
     if (method == "set_gizmo_op") {
         int op = params.get("op") ? int(params.get("op")->asNum(0)) : 0;
         if (ctx.onSetGizmoOp) ctx.onSetGizmoOp(op);
+        return resp.dump();
+    }
+
+    if (method == "create_scene") {
+        if (!ctx.proj || ctx.proj->project.rootDir.empty()) { resp["ok"] = false; resp["error"] = "No project"; return resp.dump(); }
+        std::string name = params.get("name") ? params.get("name")->asStr("new_scene") : "new_scene";
+        if (name.size() < 7 || name.substr(name.size() - 7) != ".vscene") name += ".vscene";
+        std::filesystem::path p = std::filesystem::path(ctx.proj->project.rootDir) / "scenes" / name;
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+        std::ofstream f(p, std::ios::binary | std::ios::trunc);
+        f << "{\n"
+          << "  \"format\": \"vscene\",\n"
+          << "  \"version\": 1,\n"
+          << "  \"environment\": \"scenes/default.venv\",\n"
+          << "  \"entities\": [\n"
+          << "    {\"uid\":\"env_main\",\"name\":\"WorldEnvironment\",\"active\":true,\"components\":{\"Transform\":{\"position\":[0,0,0],\"rotation\":[0,0,0],\"scale\":[1,1,1]}}},\n"
+          << "    {\"uid\":\"player_start\",\"name\":\"PlayerStart\",\"active\":true,\"components\":{\"Transform\":{\"position\":[0,1.0,6.0],\"rotation\":[0,180,0],\"scale\":[1,1,1]},\"PlayerStart\":{\"isPrimary\":true}}},\n"
+          << "    {\"uid\":\"floor_base\",\"name\":\"Floor_Base\",\"active\":true,\"components\":{\"Transform\":{\"position\":[0,-0.25,0],\"rotation\":[0,0,0],\"scale\":[24,0.5,24]},\"MeshRenderer\":{\"primitive\":\"box\"},\"Material\":{\"path\":\"engine://dev_materials/vero_grid_dark.vmat\",\"albedo\":[1,1,1],\"roughness\":0.38,\"worldUV\":true},\"Collider\":{\"shape\":\"box\",\"halfExtents\":[12,0.25,12]}}},\n"
+          << "    {\"uid\":\"hero_cube\",\"name\":\"HeroCube\",\"active\":true,\"components\":{\"Transform\":{\"position\":[0,1.0,0],\"rotation\":[0,25,0],\"scale\":[1.4,1.4,1.4]},\"MeshRenderer\":{\"primitive\":\"box\"},\"Material\":{\"path\":\"engine://dev_materials/vero_grid_orange.vmat\",\"albedo\":[1,1,1],\"roughness\":0.32,\"worldUV\":true},\"Collider\":{\"shape\":\"box\",\"halfExtents\":[0.7,0.7,0.7]}}},\n"
+          << "    {\"uid\":\"key_light\",\"name\":\"KeyLight\",\"active\":true,\"components\":{\"Transform\":{\"position\":[3,5,3],\"rotation\":[0,0,0],\"scale\":[1,1,1]},\"Light\":{\"type\":\"point\",\"color\":[1,0.96,0.9],\"intensity\":18}}}\n"
+          << "  ]\n"
+          << "}\n";
+        f.close();
+        std::string uri = "scenes/" + name;
+        VERO_LOG_INFO("STUDIO", "Created new scene: %s", uri.c_str());
+        if (params.get("open") && params.get("open")->asBool(true) && ctx.onOpenScene) ctx.onOpenScene(uri);
+        resp["uri"] = uri;
+        return resp.dump();
+    }
+
+    if (method == "create_material") {
+        if (!ctx.proj || ctx.proj->project.rootDir.empty()) { resp["ok"] = false; return resp.dump(); }
+        std::string name = params.get("name") ? params.get("name")->asStr("new_material") : "new_material";
+        if (name.size() < 5 || name.substr(name.size() - 5) != ".vmat") name += ".vmat";
+        std::filesystem::path p = std::filesystem::path(ctx.proj->project.rootDir) / "materials" / name;
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+        std::ofstream f(p, std::ios::binary | std::ios::trunc);
+        f << "{\n  \"name\": \"" << name << "\",\n  \"albedo\": [0.82, 0.84, 0.88],\n  \"roughness\": 0.35,\n  \"metallic\": 0.0,\n  \"worldUV\": true\n}\n";
+        VERO_LOG_INFO("STUDIO", "Created material: materials/%s", name.c_str());
+        resp["uri"] = "materials/" + name;
+        return resp.dump();
+    }
+
+    if (method == "create_script") {
+        if (!ctx.proj || ctx.proj->project.rootDir.empty()) { resp["ok"] = false; return resp.dump(); }
+        std::string name = params.get("name") ? params.get("name")->asStr("new_script") : "new_script";
+        if (name.size() < 3 || name.substr(name.size() - 3) != ".js") name += ".js";
+        std::filesystem::path p = std::filesystem::path(ctx.proj->project.rootDir) / "scripts" / name;
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+        std::ofstream f(p, std::ios::binary | std::ios::trunc);
+        f << "// VERO Engine QuickJS-ng Component Script\nfunction onStart(entity) {\n  // Called once when Play starts\n}\nfunction onUpdate(entity, dt) {\n  // Called every frame\n}\n";
+        VERO_LOG_INFO("STUDIO", "Created script: scripts/%s", name.c_str());
+        resp["uri"] = "scripts/" + name;
+        return resp.dump();
+    }
+
+    if (method == "delete_asset") {
+        if (!ctx.proj || ctx.proj->project.rootDir.empty()) { resp["ok"] = false; return resp.dump(); }
+        std::string uri = params.get("uri") ? params.get("uri")->asStr("") : "";
+        if (uri.empty() || uri.rfind("engine://", 0) == 0 || uri.find("..") != std::string::npos) {
+            resp["ok"] = false; resp["error"] = "Cannot delete engine asset"; return resp.dump();
+        }
+        std::filesystem::path p = std::filesystem::path(ctx.proj->project.rootDir) / uri;
+        std::error_code ec;
+        bool removed = std::filesystem::remove(p, ec);
+        if (removed) VERO_LOG_INFO("STUDIO", "Deleted asset: %s", uri.c_str());
+        resp["ok"] = removed;
+        return resp.dump();
+    }
+
+    if (method == "get_project_settings") {
+        Json s = Json::object();
+        s["projectName"] = ctx.proj ? ctx.proj->project.name : std::string("VERO Project");
+        s["defaultScene"] = ctx.proj ? ctx.proj->activeScenePath : std::string("scenes/main.vscene");
+        s["bounces"] = double(ctx.renderer ? ctx.renderer->ptBounces : 2);
+        s["spp"] = double(ctx.renderer ? ctx.renderer->ptSpp : 1);
+        s["dlssMode"] = double(ctx.renderer ? int(ctx.renderer->sl.dlssMode) : 2);
+        s["reconstructMode"] = double(ctx.renderer ? int(ctx.renderer->reconstructMode) : 0);
+        if (ctx.scene) {
+            std::lock_guard<std::mutex> lk(ctx.scene->mtx);
+            s["exposure"] = double(ctx.scene->env.exposure);
+            s["hdriExposure"] = double(ctx.scene->env.hdriExposure);
+            s["autoExposure"] = ctx.scene->env.autoExposure;
+            s["tonemapper"] = double(ctx.scene->env.tonemapper);
+            s["sunIntensity"] = double(ctx.scene->env.sunIntensity);
+            s["fovDeg"] = double(ctx.scene->camera.fovDeg);
+            s["debugMode"] = double(ctx.scene->env.debugMode);
+        }
+        s["flySpeed"] = double(ctx.flySpeed ? *ctx.flySpeed : 7.0f);
+        s["snapEnabled"] = ctx.snapEnabled ? *ctx.snapEnabled : false;
+        s["snapPos"] = double(ctx.snapPos ? *ctx.snapPos : 0.5f);
+        s["snapAngle"] = double(ctx.snapAngle ? *ctx.snapAngle : 15.0f);
+        s["gizmoLocal"] = ctx.gizmoLocal ? *ctx.gizmoLocal : false;
+        resp["settings"] = s;
+        return resp.dump();
+    }
+
+    if (method == "update_project_settings") {
+        if (ctx.renderer) {
+            if (auto* b = params.get("bounces")) ctx.renderer->ptBounces = std::clamp(int(b->asNum(2)), 1, 8);
+            if (auto* sp = params.get("spp")) ctx.renderer->ptSpp = std::clamp(int(sp->asNum(1)), 1, 16);
+            if (auto* dm = params.get("dlssMode")) ctx.renderer->setDlssMode(static_cast<aether::DlssMode>(std::clamp(int(dm->asNum(2)), 0, 4)));
+        }
+        if (ctx.scene) {
+            std::lock_guard<std::mutex> lk(ctx.scene->mtx);
+            if (auto* ex = params.get("exposure")) ctx.scene->env.exposure = std::clamp(float(ex->asNum(0.9)), 0.1f, 5.0f);
+            if (auto* hx = params.get("hdriExposure")) ctx.scene->env.hdriExposure = std::clamp(float(hx->asNum(0.9)), 0.1f, 5.0f);
+            if (auto* ae = params.get("autoExposure")) ctx.scene->env.autoExposure = ae->asBool(false);
+            if (auto* tm = params.get("tonemapper")) ctx.scene->env.tonemapper = std::clamp(int(tm->asNum(0)), 0, 3);
+            if (auto* si = params.get("sunIntensity")) ctx.scene->env.sunIntensity = std::clamp(float(si->asNum(2.5)), 0.0f, 15.0f);
+            if (auto* fv = params.get("fovDeg")) ctx.scene->camera.fovDeg = std::clamp(float(fv->asNum(74.0)), 40.0f, 120.0f);
+            ctx.scene->dirty = true;
+            ctx.scene->resetHistory = true;
+        }
+        if (ctx.flySpeed && params.get("flySpeed")) *ctx.flySpeed = std::clamp(float(params.get("flySpeed")->asNum(7.0)), 1.0f, 30.0f);
+        if (ctx.onSetSnap && (params.get("snapEnabled") || params.get("snapPos") || params.get("snapAngle") || params.get("gizmoLocal"))) {
+            bool en = params.get("snapEnabled") ? params.get("snapEnabled")->asBool(ctx.snapEnabled ? *ctx.snapEnabled : false) : (ctx.snapEnabled ? *ctx.snapEnabled : false);
+            float ps = params.get("snapPos") ? float(params.get("snapPos")->asNum(ctx.snapPos ? *ctx.snapPos : 0.5f)) : (ctx.snapPos ? *ctx.snapPos : 0.5f);
+            float as = params.get("snapAngle") ? float(params.get("snapAngle")->asNum(ctx.snapAngle ? *ctx.snapAngle : 15.0f)) : (ctx.snapAngle ? *ctx.snapAngle : 15.0f);
+            bool loc = params.get("gizmoLocal") ? params.get("gizmoLocal")->asBool(ctx.gizmoLocal ? *ctx.gizmoLocal : false) : (ctx.gizmoLocal ? *ctx.gizmoLocal : false);
+            ctx.onSetSnap(en, ps, as, loc);
+        }
+        VERO_LOG_INFO("STUDIO", "Updated Project Settings (bounces=%d, spp=%d)", ctx.renderer ? ctx.renderer->ptBounces : 2, ctx.renderer ? ctx.renderer->ptSpp : 1);
         return resp.dump();
     }
 

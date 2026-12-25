@@ -4,17 +4,25 @@
   "name": "WelcomeGym_Hangar_PolyHaven",
   "skyMode": "hdri",
   "hdriPath": "engine://hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
-  "hdriExposure": 0.78,
+  "hdriExposure": 1.05,
   "hdriYaw": 0.45,
   "sunElevationDeg": 34.0,
   "sunAzimuthDeg": 135.0,
-  "sunIntensity": 2.2,
-  "sunColor": [1.0, 0.96, 0.89],
+  "sunIntensity": 3.2,
+  "sunColor": [
+    1.0,
+    0.96,
+    0.89
+  ],
   "sunAngularSize": 0.54,
   "turbidity": 2.4,
-  "groundAlbedo": [0.16, 0.17, 0.19],
+  "groundAlbedo": [
+    0.16,
+    0.17,
+    0.19
+  ],
   "tonemapper": 0,
-  "exposure": 0.72,
+  "exposure": 0.95,
   "autoExposure": false,
   "contrast": 1.04,
   "saturation": 1.05,
@@ -23,7 +31,11 @@
   "bloomRadius": 0.55,
   "fogDensity": 0.0012,
   "fogHeight": 10.0,
-  "fogColor": [0.68, 0.74, 0.82],
+  "fogColor": [
+    0.68,
+    0.74,
+    0.82
+  ],
   "giStrength": 1.0,
   "reflStrength": 1.0,
   "aoStrength": 0.92,

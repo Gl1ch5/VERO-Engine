@@ -1,5 +1,5 @@
 let state = {
-  launcherVersion: "0.6.2.2",
+  launcherVersion: "0.6.2.3",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   defaultProjectsDir: "",

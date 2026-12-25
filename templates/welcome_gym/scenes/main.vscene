@@ -304,68 +304,6 @@
       }
     },
     {
-      "id": "roof_left",
-      "name": "Hangar_Roof_Left",
-      "active": true,
-      "components": {
-        "Transform": {
-          "position": [
-            -5.4,
-            7.5,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            5.6,
-            0.4,
-            44.4
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_dark.vmat",
-          "worldUV": true
-        }
-      }
-    },
-    {
-      "id": "roof_right",
-      "name": "Hangar_Roof_Right",
-      "active": true,
-      "components": {
-        "Transform": {
-          "position": [
-            5.4,
-            7.5,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            5.6,
-            0.4,
-            44.4
-          ]
-        },
-        "MeshRenderer": {
-          "primitive": "box"
-        },
-        "Material": {
-          "path": "engine://dev_materials/vero_grid_dark.vmat",
-          "worldUV": true
-        }
-      }
-    },
-    {
       "id": "rib_l_0",
       "name": "Frame_Pillar_L_1",
       "active": true,
@@ -495,7 +433,7 @@
             0.95,
             0.88
           ],
-          "emissiveStrength": 3.5,
+          "emissiveStrength": 12.0,
           "worldUV": false
         }
       }
@@ -630,7 +568,7 @@
             0.95,
             0.88
           ],
-          "emissiveStrength": 3.5,
+          "emissiveStrength": 12.0,
           "worldUV": false
         }
       }
@@ -765,7 +703,7 @@
             0.95,
             0.88
           ],
-          "emissiveStrength": 3.5,
+          "emissiveStrength": 12.0,
           "worldUV": false
         }
       }
@@ -900,7 +838,7 @@
             0.95,
             0.88
           ],
-          "emissiveStrength": 3.5,
+          "emissiveStrength": 12.0,
           "worldUV": false
         }
       }
@@ -1035,7 +973,7 @@
             0.95,
             0.88
           ],
-          "emissiveStrength": 3.5,
+          "emissiveStrength": 12.0,
           "worldUV": false
         }
       }
@@ -1687,7 +1625,7 @@
             0.55,
             0.18
           ],
-          "emissiveStrength": 4.2
+          "emissiveStrength": 12.0
         }
       }
     },
@@ -1923,6 +1861,600 @@
         },
         "Material": {
           "path": "engine://dev_materials/vero_grid_blue.vmat",
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "roof_eave_left",
+      "name": "HangarRoof_Eave_L",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -6.6,
+            7.6,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3.2,
+            0.35,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "albedo": [
+            0.85,
+            0.87,
+            0.9
+          ],
+          "roughness": 0.45,
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.6,
+            0.175,
+            22.0
+          ]
+        }
+      }
+    },
+    {
+      "uid": "roof_eave_right",
+      "name": "HangarRoof_Eave_R",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            6.6,
+            7.6,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3.2,
+            0.35,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat",
+          "albedo": [
+            0.85,
+            0.87,
+            0.9
+          ],
+          "roughness": 0.45,
+          "worldUV": true
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.6,
+            0.175,
+            22.0
+          ]
+        }
+      }
+    },
+    {
+      "uid": "roof_purlin_l",
+      "name": "Skylight_SteelBeam_L",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            -2.5,
+            7.55,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.24,
+            0.36,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.3,
+            0.33,
+            0.38
+          ],
+          "roughness": 0.25,
+          "metallic": 0.88,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "roof_purlin_r",
+      "name": "Skylight_SteelBeam_R",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            2.5,
+            7.55,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.24,
+            0.36,
+            44.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.3,
+            0.33,
+            0.38
+          ],
+          "roughness": 0.25,
+          "metallic": 0.88,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_glass_0",
+      "name": "Skylight_GlassPane_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.72,
+            -16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            9.8,
+            0.06,
+            7.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.03,
+          "metallic": 0.0,
+          "transmission": 0.95,
+          "ior": 1.48,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_glass_1",
+      "name": "Skylight_GlassPane_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.72,
+            -8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            9.8,
+            0.06,
+            7.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.03,
+          "metallic": 0.0,
+          "transmission": 0.95,
+          "ior": 1.48,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_glass_2",
+      "name": "Skylight_GlassPane_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.72,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            9.8,
+            0.06,
+            7.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.03,
+          "metallic": 0.0,
+          "transmission": 0.95,
+          "ior": 1.48,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_glass_3",
+      "name": "Skylight_GlassPane_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.72,
+            8.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            9.8,
+            0.06,
+            7.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.03,
+          "metallic": 0.0,
+          "transmission": 0.95,
+          "ior": 1.48,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_glass_4",
+      "name": "Skylight_GlassPane_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.72,
+            16.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            9.8,
+            0.06,
+            7.4
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_glass.vmat",
+          "albedo": [
+            0.95,
+            0.98,
+            1.0
+          ],
+          "roughness": 0.03,
+          "metallic": 0.0,
+          "transmission": 0.95,
+          "ior": 1.48,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_0",
+      "name": "Skylight_SteelTruss_1",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            -20.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_1",
+      "name": "Skylight_SteelTruss_2",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            -12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_2",
+      "name": "Skylight_SteelTruss_3",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            -4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_3",
+      "name": "Skylight_SteelTruss_4",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            4.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_4",
+      "name": "Skylight_SteelTruss_5",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            12.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
+          "worldUV": true
+        }
+      }
+    },
+    {
+      "uid": "skylight_truss_5",
+      "name": "Skylight_SteelTruss_6",
+      "active": true,
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.48,
+            20.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            10.4,
+            0.42,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_dark.vmat",
+          "albedo": [
+            0.28,
+            0.3,
+            0.35
+          ],
+          "roughness": 0.24,
+          "metallic": 0.9,
           "worldUV": true
         }
       }
