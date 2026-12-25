@@ -10,6 +10,15 @@
 #include <unordered_map>
 #include <vector>
 
+#ifndef STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#define STBI_ONLY_TGA
+#include "stb_image.h"
+#endif
+
 namespace aether {
 
 struct MipLevelData {
@@ -193,16 +202,74 @@ public:
         return true;
     }
 
-    static bool loadAny(const std::string& path, LoadedTexture2D& out) {
-        if (path.size() >= 4) {
-            std::string ext = path.substr(path.size() - 4);
-            for (char& c : ext) c = char(std::tolower((unsigned char)c));
-            if (ext == ".dds") return loadDDS(path, out);
+    static bool loadImageStb(const std::string& path, LoadedTexture2D& out, bool isSrgb = false) {
+        int w = 0, h = 0, comp = 0;
+        stbi_uc* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
+        if (!px || w <= 0 || h <= 0) return false;
+
+        out.width = uint32_t(w);
+        out.height = uint32_t(h);
+        out.format = isSrgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+        out.data.clear();
+        out.mips.clear();
+
+        // Build full box-filter mipmap chain so VERO Grid PBR textures stay crisp without aliasing
+        std::vector<uint8_t> cur(px, px + size_t(w) * size_t(h) * 4);
+        stbi_image_free(px);
+
+        uint32_t mw = out.width, mh = out.height;
+        while (true) {
+            MipLevelData ml{};
+            ml.width = mw;
+            ml.height = mh;
+            ml.offset = out.data.size();
+            ml.size = cur.size();
+            out.mips.push_back(ml);
+            out.data.insert(out.data.end(), cur.begin(), cur.end());
+
+            if (mw == 1 && mh == 1) break;
+            uint32_t nw = std::max(1u, mw / 2u);
+            uint32_t nh = std::max(1u, mh / 2u);
+            std::vector<uint8_t> next(size_t(nw) * size_t(nh) * 4, 0);
+            for (uint32_t y = 0; y < nh; ++y) {
+                uint32_t sy0 = std::min(mh - 1, y * 2);
+                uint32_t sy1 = std::min(mh - 1, sy0 + 1);
+                for (uint32_t x = 0; x < nw; ++x) {
+                    uint32_t sx0 = std::min(mw - 1, x * 2);
+                    uint32_t sx1 = std::min(mw - 1, sx0 + 1);
+                    size_t i00 = (size_t(sy0) * mw + sx0) * 4;
+                    size_t i10 = (size_t(sy0) * mw + sx1) * 4;
+                    size_t i01 = (size_t(sy1) * mw + sx0) * 4;
+                    size_t i11 = (size_t(sy1) * mw + sx1) * 4;
+                    size_t dst = (size_t(y) * nw + x) * 4;
+                    for (int c = 0; c < 4; ++c) {
+                        uint32_t sum = uint32_t(cur[i00 + c]) + cur[i10 + c] + cur[i01 + c] + cur[i11 + c];
+                        next[dst + c] = uint8_t((sum + 2u) >> 2);
+                    }
+                }
+            }
+            cur.swap(next);
+            mw = nw;
+            mh = nh;
         }
-        if (path.size() >= 5) {
-            std::string ext = path.substr(path.size() - 5);
+        out.mipLevels = uint32_t(out.mips.size());
+        std::cout << "[VERO TEX] Loaded " << path << " (" << out.width << "x" << out.height
+                  << ", " << out.mipLevels << " mips, " << (isSrgb ? "SRGB" : "UNORM") << ")\n";
+        return true;
+    }
+
+    static bool loadAny(const std::string& path, LoadedTexture2D& out, bool isSrgb = false) {
+        auto endsWithCI = [&](const std::string& suf) {
+            if (path.size() < suf.size()) return false;
+            std::string ext = path.substr(path.size() - suf.size());
             for (char& c : ext) c = char(std::tolower((unsigned char)c));
-            if (ext == ".ktx2") return loadKTX2(path, out);
+            return ext == suf;
+        };
+        if (endsWithCI(".dds"))  return loadDDS(path, out);
+        if (endsWithCI(".ktx2")) return loadKTX2(path, out);
+        if (endsWithCI(".png") || endsWithCI(".jpg") || endsWithCI(".jpeg") ||
+            endsWithCI(".bmp") || endsWithCI(".tga")) {
+            return loadImageStb(path, out, isSrgb);
         }
         return false;
     }
@@ -265,16 +332,17 @@ public:
         return !slots.empty();
     }
 
-    int loadOrGetTexture(const std::string& path) {
+    int loadOrGetTexture(const std::string& path, bool isSrgb = false) {
         if (path.empty()) return -1;
-        auto it = pathCache.find(path);
+        std::string key = path + (isSrgb ? "|srgb" : "|lin");
+        auto it = pathCache.find(key);
         if (it != pathCache.end()) return it->second;
         if (slots.size() >= MAX_TEXTURES) return -1;
 
         LoadedTexture2D tex;
-        if (!CompressedTextureLoader::loadAny(path, tex)) return -1;
+        if (!CompressedTextureLoader::loadAny(path, tex, isSrgb)) return -1;
         int idx = uploadTexture(tex);
-        if (idx >= 0) pathCache[path] = idx;
+        if (idx >= 0) pathCache[key] = idx;
         return idx;
     }
 

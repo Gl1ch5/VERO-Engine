@@ -4,7 +4,7 @@
   "skyMode": "procedural",
   "sunElevation": 42.0,
   "sunAzimuth": 135.0,
-  "sunIntensity": 5.2,
+  "sunIntensity": 3.4,
   "sunColor": [
     1.0,
     0.96,
@@ -17,6 +17,6 @@
     0.19
   ],
   "toneMap": "AgX",
-  "exposure": 1.0,
+  "exposure": 0.92,
   "fogDensity": 0.0
 }

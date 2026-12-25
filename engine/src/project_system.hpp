@@ -531,13 +531,60 @@ public:
                 }
             }
         }
-        syncEcsToRenderScene(ecs, scene);
+        syncEcsToRenderScene(ecs, scene, true);
         std::cout << "[VERO Scene] Loaded " << fullPath << " (" << ecs.entities.size() << " ECS entities)\n";
         return true;
     }
 
-    // Push ECS entities into aether::Scene for real-time Vulkan Path Tracing (v0.6.0: BUG-003..008 fixed)
-    void syncEcsToRenderScene(ECSWorld& ecs, aether::Scene& scene) const {
+    // Raycast against visible ECS MeshRenderer entities (OBB in entity local space)
+    static uint32_t raycastEntity(const ECSWorld& ecs, const Vec3& rayOrig, const Vec3& rayDir) {
+        uint32_t bestId = 0;
+        float bestT = 1e9f;
+        for (const auto& e : ecs.entities) {
+            if (!e.active || !e.meshRenderer.enabled) continue;
+            // Transform ray into entity local space via inverse worldRotation & worldPosition
+            Vec3 rel = rayOrig - e.transform.worldPosition;
+            auto qRot = [](const Quat& q, const Vec3& v) -> Vec3 {
+                Vec3 u{q.x, q.y, q.z};
+                Vec3 t = cross(u, v) * 2.0f;
+                return v + t * q.w + cross(u, t);
+            };
+            Quat invQ{-e.transform.worldRotation.x, -e.transform.worldRotation.y,
+                      -e.transform.worldRotation.z,  e.transform.worldRotation.w};
+            Vec3 lo = qRot(invQ, rel);
+            Vec3 ld = qRot(invQ, rayDir);
+            Vec3 hs(std::max(0.05f, std::abs(e.transform.worldScale.x)),
+                    std::max(0.05f, std::abs(e.transform.worldScale.y)),
+                    std::max(0.05f, std::abs(e.transform.worldScale.z)));
+            // Slab intersection with [-hs, +hs]
+            float tmin = 0.05f, tmax = bestT;
+            bool hit = true;
+            const float oArr[3] = {lo.x, lo.y, lo.z};
+            const float dArr[3] = {ld.x, ld.y, ld.z};
+            const float hArr[3] = {hs.x, hs.y, hs.z};
+            for (int ax = 0; ax < 3; ++ax) {
+                if (std::abs(dArr[ax]) < 1e-6f) {
+                    if (oArr[ax] < -hArr[ax] || oArr[ax] > hArr[ax]) { hit = false; break; }
+                } else {
+                    float invD = 1.0f / dArr[ax];
+                    float t1 = (-hArr[ax] - oArr[ax]) * invD;
+                    float t2 = ( hArr[ax] - oArr[ax]) * invD;
+                    if (t1 > t2) std::swap(t1, t2);
+                    tmin = std::max(tmin, t1);
+                    tmax = std::min(tmax, t2);
+                    if (tmin > tmax) { hit = false; break; }
+                }
+            }
+            if (hit && tmin > 0.05f && tmin < bestT) {
+                bestT = tmin;
+                bestId = e.id;
+            }
+        }
+        return bestId;
+    }
+
+    // Push ECS entities into aether::Scene for real-time Vulkan Path Tracing
+    void syncEcsToRenderScene(ECSWorld& ecs, aether::Scene& scene, bool syncCamera = false) const {
         ecs.updateHierarchyTransforms();
 
         std::unordered_map<std::string, bool> activeMeshUids;
@@ -546,7 +593,7 @@ public:
 
         for (auto& e : ecs.entities) {
             if (!e.active) continue;
-            if (e.camera.enabled && e.camera.isPrimary) {
+            if (syncCamera && e.camera.enabled && e.camera.isPrimary) {
                 scene.camera.position = e.transform.worldPosition;
                 scene.camera.fovDeg = e.camera.fovDeg;
             }
@@ -562,6 +609,19 @@ public:
                         if (scene.materials[i].name == mName) { matIdx = int(i); found = true; break; }
                     }
                     auto applyMat = [&](aether::MaterialDef& md) {
+                        auto diff3 = [](const Vec3& a, const Vec3& b) {
+                            return std::abs(a.x - b.x) > 1e-4f || std::abs(a.y - b.y) > 1e-4f || std::abs(a.z - b.z) > 1e-4f;
+                        };
+                        if (diff3(md.albedo, e.material.albedo) ||
+                            std::abs(md.roughness - e.material.roughness) > 1e-4f ||
+                            std::abs(md.metallic - e.material.metallic) > 1e-4f ||
+                            diff3(md.emissive, e.material.emissive) ||
+                            std::abs(md.emissiveIntensity - e.material.emissiveStrength) > 1e-4f ||
+                            md.worldUV != e.material.worldUV ||
+                            std::abs(md.uvScaleX - e.material.uvScaleX) > 1e-4f ||
+                            std::abs(md.uvScaleY - e.material.uvScaleY) > 1e-4f) {
+                            scene.dirty = true;
+                        }
                         md.albedo            = e.material.albedo;
                         md.roughness         = e.material.roughness;
                         md.metallic          = e.material.metallic;
@@ -573,9 +633,21 @@ public:
                         md.worldUV           = e.material.worldUV;
                         md.uvScaleX          = e.material.uvScaleX;
                         md.uvScaleY          = e.material.uvScaleY;
-                        if (!e.material.albedoTex.empty())    md.albedoTex = e.material.albedoTex;
-                        if (!e.material.normalTex.empty())    md.normalTex = e.material.normalTex;
-                        if (!e.material.roughnessTex.empty()) md.roughTex  = e.material.roughnessTex;
+                        if (md.albedoTex != e.material.albedoTex) {
+                            md.albedoTex = e.material.albedoTex;
+                            md.albedoTexIdx = -1;
+                            scene.dirty = true;
+                        }
+                        if (md.normalTex != e.material.normalTex) {
+                            md.normalTex = e.material.normalTex;
+                            md.normalTexIdx = -1;
+                            scene.dirty = true;
+                        }
+                        if (md.roughTex != e.material.roughnessTex) {
+                            md.roughTex = e.material.roughnessTex;
+                            md.roughTexIdx = -1;
+                            scene.dirty = true;
+                        }
                     };
                     if (!found) {
                         aether::MaterialDef md{};
@@ -583,8 +655,8 @@ public:
                         applyMat(md);
                         matIdx = int(scene.materials.size());
                         scene.materials.push_back(md);
+                        scene.dirty = true;
                     } else {
-                        // BUG-003: Always sync updated ECS material fields to existing GPU material
                         applyMat(scene.materials[matIdx]);
                     }
                 }

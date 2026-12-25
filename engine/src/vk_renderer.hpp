@@ -1641,7 +1641,11 @@ public:
             }
             scene.dirty = false;
         }
-        if (needHdri) uploadHdriTexture(hdriToLoad);
+        if (needHdri) {
+            if (scene.env.sky.skyMode != "procedural" || std::filesystem::exists(hdriToLoad)) {
+                uploadHdriTexture(hdriToLoad);
+            }
+        }
         if (needUpload || frameIndex == 0) {
             // Load any bindless material textures & cgltf meshes referenced by the scene
             bool bindlessChanged = false;
@@ -1652,15 +1656,15 @@ public:
                     auto& m = scene.materials[mi];
                     if (m.name == "grass_blade") grassMatId = int(mi);
                     if (!m.albedoTex.empty() && m.albedoTexIdx < 0) {
-                        m.albedoTexIdx = bindlessTex.loadOrGetTexture(m.albedoTex);
+                        m.albedoTexIdx = bindlessTex.loadOrGetTexture(m.albedoTex, true);
                         bindlessChanged = true;
                     }
                     if (!m.normalTex.empty() && m.normalTexIdx < 0) {
-                        m.normalTexIdx = bindlessTex.loadOrGetTexture(m.normalTex);
+                        m.normalTexIdx = bindlessTex.loadOrGetTexture(m.normalTex, false);
                         bindlessChanged = true;
                     }
                     if (!m.roughTex.empty() && m.roughTexIdx < 0) {
-                        m.roughTexIdx = bindlessTex.loadOrGetTexture(m.roughTex);
+                        m.roughTexIdx = bindlessTex.loadOrGetTexture(m.roughTex, false);
                         bindlessChanged = true;
                     }
                 }

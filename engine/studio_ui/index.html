@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERO Studio v0.6.2</title>
+  <link rel="stylesheet" href="style.css?v=0.6.2" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="tb-group">
+        <div class="brand-pill">
+          <img src="vero_logo.png" alt="VERO" onerror="this.style.display='none'" />
+          <span class="brand-title">VERO STUDIO</span>
+          <span class="scene-badge" id="scene-name">v0.6.2</span>
+        </div>
+        <button class="tb-btn" id="btn-save" title="Save Scene (Ctrl+S)">Save</button>
+        <button class="tb-btn" id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button class="tb-btn" id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+        <div class="dropdown-wrap">
+          <button class="tb-btn" id="btn-add-menu">+ Create</button>
+          <div class="dropdown-menu" id="add-menu" hidden>
+            <button class="dropdown-item" data-spawn="box">Cube</button>
+            <button class="dropdown-item" data-spawn="sphere">Sphere</button>
+            <button class="dropdown-item" data-spawn="plane">Plane</button>
+            <button class="dropdown-item" data-spawn="cylinder">Cylinder</button>
+            <button class="dropdown-item" data-spawn="light">Point Light</button>
+            <button class="dropdown-item" data-spawn="camera">Camera</button>
+            <button class="dropdown-item" data-spawn="empty">Empty Entity</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tb-group">
+        <button class="tb-btn primary" id="btn-play">Play</button>
+        <button class="tb-btn" id="btn-pause">Pause</button>
+        <button class="tb-btn" id="btn-step">Step</button>
+        <button class="tb-btn stop-btn" id="btn-stop">Stop</button>
+      </div>
+
+      <div class="tb-group">
+        <select class="tb-select" id="sel-aov" title="Viewport AOV Mode">
+          <option value="0">Final PT</option>
+          <option value="1">GI Indirect</option>
+          <option value="2">Reflections</option>
+          <option value="3">Ambient Occlusion</option>
+          <option value="4">Normals</option>
+          <option value="5">Albedo</option>
+          <option value="6">Direct Light</option>
+        </select>
+        <select class="tb-select" id="sel-dlss" title="DLSS-RR Mode">
+          <option value="0">DLSS Off</option>
+          <option value="1">DLSS Perf</option>
+          <option value="2">DLSS Balanced</option>
+          <option value="3" selected>DLSS Quality</option>
+          <option value="4">DLAA Native</option>
+        </select>
+        <span class="telemetry-pill" id="telemetry-pill">--- FPS</span>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left: Hierarchy -->
+      <aside class="panel panel-left">
+        <div class="panel-header">
+          <span style="font-weight:600;font-size:12px;">Hierarchy</span>
+          <span class="scene-badge" id="entity-count">0</span>
+        </div>
+        <div class="panel-body">
+          <input type="text" class="search-box" id="hierarchy-search" placeholder="Filter entities..." />
+          <div class="hierarchy-list" id="hierarchy-list"></div>
+        </div>
+        <div class="hierarchy-footer">
+          <button class="tb-btn" style="flex:1;justify-content:center;" id="btn-dup-ent">Duplicate</button>
+          <button class="tb-btn stop-btn" style="flex:1;justify-content:center;" id="btn-del-ent">Delete</button>
+        </div>
+      </aside>
+
+      <!-- Center: Viewport + Bottom Dock -->
+      <div class="center-col" id="center-col">
+        <div class="vp-bar">
+          <span class="vp-hints">RMB + WASD/QE: Fly &middot; Shift: Boost &middot; Scroll: Speed &middot; LMB: Select &middot; F: Focus</span>
+          <div class="tb-group">
+            <span style="font-size:11px;color:var(--text-3);">Fly Speed</span>
+            <input type="range" id="vp-speed" min="1" max="30" step="0.5" value="8" style="width:70px;accent-color:#e5e5e5;" />
+            <span class="scene-badge" id="vp-speed-val">8.0</span>
+            <button class="tb-btn" style="padding:2px 8px;font-size:11px;" id="btn-reset-cam">Reset Cam</button>
+          </div>
+        </div>
+
+        <div class="vp-slot" id="viewport-slot">
+          <div class="vp-placeholder">Vulkan Hardware Path Tracing Viewport</div>
+        </div>
+
+        <div class="dock-resizer" id="dock-resizer" title="Drag to resize bottom panel"></div>
+
+        <section class="bottom-dock">
+          <div class="panel-header">
+            <div class="panel-tabs">
+              <button class="panel-tab active" data-dock="content">Content Browser</button>
+              <button class="panel-tab" data-dock="console">Console</button>
+              <button class="panel-tab" data-dock="profiler">GPU Profiler</button>
+            </div>
+            <div class="tb-group">
+              <input type="text" class="search-box" id="cb-search" placeholder="Search assets..." style="margin:0;width:180px;padding:3px 8px;" />
+              <button class="tb-btn" style="padding:3px 8px;font-size:11px;" id="btn-refresh-assets">Refresh</button>
+            </div>
+          </div>
+
+          <!-- Content Browser Panel -->
+          <div class="cb-layout" id="dock-content">
+            <div class="cb-sidebar">
+              <button class="cb-cat active" data-cat="all">All Assets</button>
+              <button class="cb-cat" data-cat="vmat">Materials (.vmat)</button>
+              <button class="cb-cat" data-cat="vprefab">Prefabs (.vprefab)</button>
+              <button class="cb-cat" data-cat="vscene">Scenes (.vscene)</button>
+              <button class="cb-cat" data-cat="js">Scripts (.js)</button>
+            </div>
+            <div class="cb-grid" id="cb-grid"></div>
+          </div>
+
+          <!-- Console Panel -->
+          <div id="dock-console" style="display:none;flex:1;flex-direction:column;min-height:0;">
+            <div class="console-list" id="console-list"></div>
+          </div>
+
+          <!-- GPU Profiler Panel -->
+          <div id="dock-profiler" style="display:none;padding:12px;overflow-y:auto;flex:1;">
+            <div class="insp-section" id="profiler-body">
+              <p class="scene-badge">Collecting GPU telemetry...</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right: Inspector & Environment -->
+      <aside class="panel panel-right">
+        <div class="panel-header">
+          <div class="panel-tabs">
+            <button class="panel-tab active" data-right="inspector">Inspector</button>
+            <button class="panel-tab" data-right="environment">Environment</button>
+          </div>
+        </div>
+        <div class="panel-body" id="right-inspector"></div>
+        <div class="panel-body" id="right-environment" style="display:none;"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="app.js?v=0.6.2"></script>
+</body>
+</html>

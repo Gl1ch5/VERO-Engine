@@ -20,3 +20,4 @@ __pycache__/
 imgui.ini
 *.vseq.bak
 launcher/native/embedded_ui.hpp
+engine/src/embedded_studio_ui.hpp

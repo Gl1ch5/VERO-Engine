@@ -4,6 +4,8 @@
 #endif
 #include <winsock2.h>
 #include <windows.h>
+#include <dwmapi.h>
+#include <objbase.h>
 
 #define AETHER_ENABLE_IMGUI
 
@@ -39,6 +41,8 @@
 #include "save_system.hpp"
 #include "export_build.hpp"
 #include "vero_studio_ui.hpp"
+#include "studio_webview.hpp"
+#include "studio_rpc.hpp"
 #include "../modules/csg/csg_module.hpp"
 #include "blockout_meshes.hpp"
 #include "../third_party/imguizmo/ImGuizmo.h" 
@@ -118,9 +122,41 @@ static bool g_cycleSpp = false;
 static int g_menuDirY = 0;
 static int g_menuDirX = 0;
 static bool g_menuConfirm = false;
-static bool g_menuClick = false;
+static int g_menuClick = false;
 static int g_menuClickX = 0;
 static int g_menuClickY = 0;
+
+// WebView2 VERO Studio state + Native Vulkan Child Viewport
+static bool g_useWebStudio = false;
+static HWND g_mainHwnd = nullptr;
+static HWND g_viewportHwnd = nullptr;
+static vero::StudioWebView g_studioWebView;
+static RECT g_studioVpRect{250, 74, 950, 480};
+static bool g_vpFlyMode = false;
+static float g_editorFlySpeed = 7.0f;
+static bool g_vpPickPending = false;
+static int g_vpPickX = 0;
+static int g_vpPickY = 0;
+static bool g_requestFocusSelected = false;
+static bool g_requestDeleteSelected = false;
+
+static void syncViewportChildBounds() {
+    if (!g_useWebStudio || !g_viewportHwnd || !g_mainHwnd) return;
+    if (g_playState == PlayState::Playing || g_imguiOpen) {
+        RECT crc{};
+        GetClientRect(g_mainHwnd, &crc);
+        int cw = std::max(64, int(crc.right - crc.left));
+        int ch = std::max(64, int(crc.bottom - crc.top));
+        SetWindowPos(g_viewportHwnd, HWND_TOP, 0, 0, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    } else {
+        int x = g_studioVpRect.left;
+        int y = g_studioVpRect.top;
+        int w = std::max(64, int(g_studioVpRect.right - g_studioVpRect.left));
+        int h = std::max(64, int(g_studioVpRect.bottom - g_studioVpRect.top));
+        SetWindowPos(g_viewportHwnd, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+    g_resizePending = true;
+}
 
 static void setMouseCapture(HWND hwnd, bool cap) {
     if (cap == g_mouseCaptured) return;
@@ -163,8 +199,126 @@ static void toggleBorderlessFullscreen(HWND hwnd) {
     }
 }
 
-static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+static LRESULT CALLBACK ViewportWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (g_imguiOpen) {
+        if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
+    }
+    switch (msg) {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_SIZE:
+            if (wp != SIZE_MINIMIZED) {
+                uint32_t nw = uint32_t(LOWORD(lp));
+                uint32_t nh = uint32_t(HIWORD(lp));
+                if (nw >= 64 && nh >= 64) {
+                    g_pendingW = nw;
+                    g_pendingH = nh;
+                    g_resizePending = true;
+                }
+            }
+            return 0;
+        case WM_RBUTTONDOWN:
+            SetFocus(hwnd);
+            if (g_playState != PlayState::Playing && !g_imguiOpen) {
+                g_vpFlyMode = true;
+                setMouseCapture(hwnd, true);
+            } else if (!g_imguiOpen) {
+                setMouseCapture(hwnd, false);
+            }
+            return 0;
+        case WM_RBUTTONUP:
+            if (g_vpFlyMode) {
+                g_vpFlyMode = false;
+                setMouseCapture(hwnd, false);
+            }
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (g_playState != PlayState::Playing && !g_imguiOpen) {
+                short delta = GET_WHEEL_DELTA_WPARAM(wp);
+                g_editorFlySpeed = std::clamp(g_editorFlySpeed * (delta > 0 ? 1.15f : 0.87f), 1.0f, 30.0f);
+                std::ostringstream oss;
+                oss << "{\"speed\":" << g_editorFlySpeed << "}";
+                g_studioWebView.pushEvent("fly_speed", oss.str());
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+            SetFocus(hwnd);
+            if (g_imguiOpen) return 0;
+            if (g_playState != PlayState::Playing) {
+                g_vpPickPending = true;
+                g_vpPickX = int(short(LOWORD(lp)));
+                g_vpPickY = int(short(HIWORD(lp)));
+                return 0;
+            }
+            if (g_menuOpen) {
+                g_menuClick = true;
+                g_menuClickX = int(short(LOWORD(lp)));
+                g_menuClickY = int(short(HIWORD(lp)));
+            } else if (!g_mouseCaptured) {
+                setMouseCapture(hwnd, true);
+            }
+            return 0;
+        case WM_KEYDOWN:
+            if ((GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+                if (wp == 'S') { g_requestSaveScene = true; return 0; }
+                if (wp == 'Z') { g_requestUndo = true; return 0; }
+                if (wp == 'Y') { g_requestRedo = true; return 0; }
+            }
+            if (wp < 256) g_keys[wp] = true;
+            if (wp == VK_F11) { g_toggleImGui = true; return 0; }
+            if (g_playState != PlayState::Playing && !g_imguiOpen) {
+                if (wp == 'F' && !g_vpFlyMode) { g_requestFocusSelected = true; return 0; }
+                if (wp == VK_DELETE && !g_vpFlyMode) { g_requestDeleteSelected = true; return 0; }
+                if (wp == VK_F5) { g_reloadShaders = true; g_hotReloadScripts = true; return 0; }
+                if (wp >= '1' && wp <= '7') { g_setDebugMode = int(wp - '1'); return 0; }
+                return 0;
+            }
+            if (wp == VK_ESCAPE) {
+                if (g_useWebStudio && g_playState == PlayState::Playing) {
+                    g_requestStop = true;
+                    return 0;
+                }
+                if (g_menuOpen) g_toggleMenu = true;
+                else if (g_mouseCaptured) setMouseCapture(hwnd, false);
+                else g_toggleMenu = true;
+                return 0;
+            }
+            if (wp == VK_TAB) { g_toggleMenu = true; return 0; }
+            if (g_menuOpen) {
+                if (wp == VK_UP || wp == 'W') g_menuDirY = -1;
+                if (wp == VK_DOWN || wp == 'S') g_menuDirY = 1;
+                if (wp == VK_LEFT || wp == 'A') g_menuDirX = -1;
+                if (wp == VK_RIGHT || wp == 'D') g_menuDirX = 1;
+                if (wp == VK_RETURN || wp == VK_SPACE) g_menuConfirm = true;
+                return 0;
+            }
+            if (wp == 'H') g_toggleHud = true;
+            if (wp == 'V') g_toggleNoclip = true;
+            if (wp == VK_F5) { g_reloadShaders = true; g_hotReloadScripts = true; }
+            if (wp == VK_F1) g_setDlssMode = 0;
+            if (wp == VK_F2) g_setDlssMode = 1;
+            if (wp == VK_F3) g_setDlssMode = 2;
+            if (wp == VK_F4) g_setDlssMode = 3;
+            if (wp == VK_F6) g_cycleReflex = true;
+            if (wp == VK_F7) g_cycleReconstruct = true;
+            if (wp == VK_F8) g_cycleSpp = true;
+            if (wp >= '1' && wp <= '7') g_setDebugMode = int(wp - '1');
+            return 0;
+        case WM_KEYUP:
+            if (wp < 256) g_keys[wp] = false;
+            return 0;
+        case WM_KILLFOCUS:
+            g_vpFlyMode = false;
+            setMouseCapture(hwnd, false);
+            std::memset(g_keys, 0, sizeof(g_keys));
+            return 0;
+        default:
+            return DefWindowProcA(hwnd, msg, wp, lp);
+    }
+}
+
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (g_imguiOpen && !g_useWebStudio) {
         if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) {
             return 1;
         }
@@ -179,7 +333,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp != SIZE_MINIMIZED) {
                 uint32_t nw = uint32_t(LOWORD(lp));
                 uint32_t nh = uint32_t(HIWORD(lp));
-                if (nw >= 64 && nh >= 64) {
+                if (g_useWebStudio) {
+                    g_studioWebView.resizeToParent();
+                    syncViewportChildBounds();
+                } else if (nw >= 64 && nh >= 64) {
                     g_pendingW = nw;
                     g_pendingH = nh;
                     g_resizePending = true;
@@ -516,9 +673,11 @@ int main(int argc, char** argv) {
         else if (a == "--smoke-test-headless") cliSmokeTestHeadless = true;
         else if (a == "--benchmark") cliBenchmark = true;
     }
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     g_cliPlayMode = cliPlay;
+    g_useWebStudio = (!cliPlay && !cliSmokeTest && !cliSmokeTestHeadless && !cliBenchmark);
     if (cliPlay) { g_playState = PlayState::Playing; g_imguiOpen = false; }
-    else { g_playState = PlayState::Stopped; g_imguiOpen = true; } // BUG-003: Studio starts in Stopped
+    else { g_playState = PlayState::Stopped; g_imguiOpen = !g_useWebStudio; } // Studio starts in Stopped with WebView2 UI
     char exePathBuf[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, exePathBuf, MAX_PATH);
     std::filesystem::path exeDir = std::filesystem::path(exePathBuf).parent_path();
@@ -558,20 +717,55 @@ int main(int argc, char** argv) {
     wc.hInstance = hInst;
     wc.lpszClassName = "VeroEngineWindow";
     wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+    wc.hbrBackground = CreateSolidBrush(RGB(14, 15, 18));
     RegisterClassA(&wc);
 
-    const uint32_t initW = 1280, initH = 720;
+    WNDCLASSA vwc{};
+    vwc.lpfnWndProc = ViewportWndProc;
+    vwc.hInstance = hInst;
+    vwc.lpszClassName = "VeroViewportChild";
+    vwc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+    vwc.style = CS_OWNDC;
+    RegisterClassA(&vwc);
+
+    const uint32_t initW = g_useWebStudio ? 1440 : 1280;
+    const uint32_t initH = g_useWebStudio ? 860 : 720;
     RECT rc{0, 0, LONG(initW), LONG(initH)};
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
         0, wc.lpszClassName, "VERO Engine v0.6.2 [Pure Path Tracing] — Initializing...",
-        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
     if (!hwnd) {
         std::cerr << "[VERO] Failed to create Win32 window.\n";
         return 1;
+    }
+    g_mainHwnd = hwnd;
+
+    // Dark title bar + VERO icon on window and taskbar
+    BOOL darkMode = TRUE;
+    DwmSetWindowAttribute(hwnd, 20, &darkMode, sizeof(darkMode));
+    if (HICON hIconBig = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR))) {
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIconBig));
+    }
+    if (HICON hIconSm = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR))) {
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIconSm));
+    }
+
+    uint32_t vpInitW = initW;
+    uint32_t vpInitH = initH;
+    if (g_useWebStudio) {
+        vpInitW = uint32_t(std::max(64L, g_studioVpRect.right - g_studioVpRect.left));
+        vpInitH = uint32_t(std::max(64L, g_studioVpRect.bottom - g_studioVpRect.top));
+        g_viewportHwnd = CreateWindowExA(
+            0, vwc.lpszClassName, "",
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            g_studioVpRect.left, g_studioVpRect.top, int(vpInitW), int(vpInitH),
+            hwnd, nullptr, hInst, nullptr);
+    } else {
+        g_viewportHwnd = hwnd;
     }
 
     Scene scene;
@@ -703,7 +897,7 @@ int main(int argc, char** argv) {
 
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
-    if (!renderer.init(initW, initH, shaderDir, hInst, hwnd)) {
+    if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
         MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2", MB_ICONERROR);
         return 1;
     }
@@ -850,7 +1044,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.1 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -871,6 +1065,39 @@ int main(int argc, char** argv) {
     float smoothFps = 60.0f;
     float smoothMs = 16.6f;
     float hudTimer = 1.0f;
+
+    vero::StudioRpcContext studioRpcCtx{};
+    if (g_useWebStudio) {
+        studioRpcCtx.ecs = &ecs;
+        studioRpcCtx.proj = &projectSys;
+        studioRpcCtx.scene = &scene;
+        studioRpcCtx.renderer = &renderer;
+        studioRpcCtx.player = &player;
+        studioRpcCtx.undoStack = &g_undoStack;
+        studioRpcCtx.selectedEntityId = &g_studioState.selectedEntityId;
+        studioRpcCtx.playState = reinterpret_cast<int*>(&g_playState);
+        studioRpcCtx.flySpeed = &g_editorFlySpeed;
+        studioRpcCtx.smoothFps = &smoothFps;
+        studioRpcCtx.smoothMs = &smoothMs;
+        studioRpcCtx.onSetViewportRect = [](int x, int y, int w, int h) {
+            g_studioVpRect = RECT{x, y, x + std::max(64, w), y + std::max(64, h)};
+            syncViewportChildBounds();
+        };
+        studioRpcCtx.onPlay  = []() { g_requestPlay = true; };
+        studioRpcCtx.onPause = []() { g_requestPause = true; };
+        studioRpcCtx.onStep  = []() { g_requestStepFrame = true; };
+        studioRpcCtx.onStop  = []() { g_requestStop = true; };
+        studioRpcCtx.onSave  = []() { g_requestSaveScene = true; };
+        studioRpcCtx.onUndo  = []() { g_requestUndo = true; };
+        studioRpcCtx.onRedo  = []() { g_requestRedo = true; };
+        studioRpcCtx.onOpenScene = [](const std::string& p) { g_pendingSceneLoad = p; };
+
+        std::string engAssetsDir = (exeDir / "assets").string();
+        if (!std::filesystem::exists(engAssetsDir)) engAssetsDir = "assets";
+        g_studioWebView.init(hwnd, engAssetsDir, [&studioRpcCtx](const std::string& method, const aether::Json& params) {
+            return vero::handleStudioRpc(studioRpcCtx, method, params);
+        });
+    }
 
     auto applyMenuRowDelta = [&](int row, int dx) {
         if (row == 0) {
@@ -920,7 +1147,7 @@ int main(int argc, char** argv) {
 
         if (g_resizePending || renderer.swapchainNeedsRecreate) {
             RECT crect{};
-            GetClientRect(hwnd, &crect);
+            GetClientRect(g_viewportHwnd, &crect);
             uint32_t cw = uint32_t(std::max(0L, crect.right - crect.left));
             uint32_t ch = uint32_t(std::max(0L, crect.bottom - crect.top));
             if (cw >= 64 && ch >= 64 && (cw != renderer.displayW || ch != renderer.displayH || renderer.swapchainNeedsRecreate)) {
@@ -940,10 +1167,12 @@ int main(int argc, char** argv) {
             g_toggleImGui = false;
             g_imguiOpen = !g_imguiOpen;
             if (g_imguiOpen) {
-                setMouseCapture(hwnd, false);
+                g_vpFlyMode = false;
+                setMouseCapture(g_viewportHwnd, false);
                 hudState.menuOpen = false;
                 g_menuOpen = false;
             }
+            syncViewportChildBounds();
         }
 
         // Handle AgentServer requests
@@ -1067,26 +1296,92 @@ int main(int argc, char** argv) {
             g_menuClick = false;
         }
 
+        // Editor Viewport LMB Raycast Picking + Keyboard Shortcuts (F focus, Del delete)
+        if (g_vpPickPending && g_playState != PlayState::Playing && !g_imguiOpen) {
+            g_vpPickPending = false;
+            RECT vrc{};
+            GetClientRect(g_viewportHwnd, &vrc);
+            float vw = float(std::max(1L, vrc.right - vrc.left));
+            float vh = float(std::max(1L, vrc.bottom - vrc.top));
+            float ndcX = (2.0f * (float(g_vpPickX) + 0.5f) / vw) - 1.0f;
+            float ndcY = 1.0f - (2.0f * (float(g_vpPickY) + 0.5f) / vh);
+            Vec3 r, u, f;
+            float fovRad = scene.camera.fovDeg * 3.14159265f / 180.0f;
+            float tanHalf = std::tan(fovRad * 0.5f);
+            float aspect = vw / vh;
+            scene.camera.getBasis(r, u, f);
+            Vec3 rayDir = normalize(f + r * (ndcX * aspect * tanHalf) + u * (ndcY * tanHalf));
+            uint32_t hitId = projectSys.raycastEntity(ecs, scene.camera.position, rayDir);
+            g_studioState.selectedEntityId = hitId;
+            if (g_useWebStudio) {
+                g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(hitId) + "}");
+            }
+        }
+        if (g_requestFocusSelected) {
+            g_requestFocusSelected = false;
+            if (auto* ent = ecs.findById(g_studioState.selectedEntityId)) {
+                Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
+                float dist = std::max(3.5f, std::max({ent->transform.scale.x, ent->transform.scale.y, ent->transform.scale.z}) * 2.5f);
+                player.feetPos = ent->transform.position - fwd * dist - Vec3{0.0f, 1.65f, 0.0f};
+            }
+        }
+        if (g_requestDeleteSelected) {
+            g_requestDeleteSelected = false;
+            if (g_studioState.selectedEntityId != 0) {
+                g_undoStack.pushUndo("Delete Entity", projectSys.serializeVSceneString(ecs));
+                if (ecs.destroyById(g_studioState.selectedEntityId)) {
+                    g_studioState.selectedEntityId = 0;
+                    ecs.dirty = true;
+                    ecs.dirtyFlags.setAll();
+                    if (g_useWebStudio) g_studioWebView.pushEvent("scene_changed", "{}");
+                }
+            }
+        }
+
         // Poll mouse delta when captured and no menu is open
         g_mouseDX = 0.0f;
         g_mouseDY = 0.0f;
         if (g_mouseCaptured && !hudState.menuOpen && !g_imguiOpen) {
             RECT crect;
-            GetClientRect(hwnd, &crect);
+            GetClientRect(g_viewportHwnd, &crect);
             POINT center{(crect.right - crect.left) / 2, (crect.bottom - crect.top) / 2};
             POINT cur;
             GetCursorPos(&cur);
-            ScreenToClient(hwnd, &cur);
+            ScreenToClient(g_viewportHwnd, &cur);
             g_mouseDX = float(cur.x - center.x);
             g_mouseDY = float(cur.y - center.y);
             POINT scr = center;
-            ClientToScreen(hwnd, &scr);
+            ClientToScreen(g_viewportHwnd, &scr);
             SetCursorPos(scr.x, scr.y);
             player.addMouseDelta(g_mouseDX, g_mouseDY);
         }
 
-        // Update VOTV Player Controller
-        if (!hudState.menuOpen && !g_imguiOpen) {
+        // Camera & Movement: Editor RMB+WASD Free-Fly vs Play Mode PlayerController
+        if (g_useWebStudio && g_playState != PlayState::Playing && !g_imguiOpen) {
+            if (g_vpFlyMode) {
+                Vec3 fwd{std::cos(player.pitch) * std::sin(player.yaw), std::sin(player.pitch), std::cos(player.pitch) * std::cos(player.yaw)};
+                Vec3 rightV = normalize(cross(fwd, Vec3{0.0f, 1.0f, 0.0f}));
+                Vec3 upV{0.0f, 1.0f, 0.0f};
+                Vec3 move{0.0f, 0.0f, 0.0f};
+                if (g_keys['W']) move = move + fwd;
+                if (g_keys['S']) move = move - fwd;
+                if (g_keys['D']) move = move + rightV;
+                if (g_keys['A']) move = move - rightV;
+                if (g_keys['E'] || g_keys[VK_SPACE]) move = move + upV;
+                if (g_keys['Q'] || g_keys[VK_CONTROL]) move = move - upV;
+                float mlen = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z);
+                if (mlen > 1e-4f) {
+                    float spd = g_editorFlySpeed * (g_keys[VK_SHIFT] ? 2.5f : 1.0f);
+                    player.feetPos = player.feetPos + (move * (spd * dt / mlen));
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lk(scene.mtx);
+                scene.camera.position = player.feetPos + Vec3{0.0f, 1.65f, 0.0f};
+                scene.camera.yaw = player.yaw;
+                scene.camera.pitch = player.pitch;
+            }
+        } else if (!hudState.menuOpen && !g_imguiOpen) {
             PlayerInput pin{};
             pin.forward = g_keys['W'];
             pin.backward = g_keys['S'];
@@ -1121,6 +1416,7 @@ int main(int argc, char** argv) {
         }
         if (g_requestPlay && g_playState != PlayState::Playing) {
             g_requestPlay = false;
+            g_vpFlyMode = false;
             bool wasStopped = (g_playState == PlayState::Stopped);
             if (wasStopped) {
                 g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
@@ -1137,26 +1433,38 @@ int main(int argc, char** argv) {
                 }
             }
             player.noclip = (scene.gameMode == aether::GameMode::FreeCam);
-            setMouseCapture(hwnd, true);
             g_playState = PlayState::Playing;
+            hudState.hudVisible = true;
+            syncViewportChildBounds();
+            SetFocus(g_viewportHwnd);
+            setMouseCapture(g_viewportHwnd, true);
+            if (g_useWebStudio) g_studioWebView.pushEvent("play_state", "{\"state\":\"Playing\"}");
             VERO_LOG_INFO("EDITOR", "%s Play Mode (%s)", wasStopped ? "Entered" : "Resumed", aether::gameModeToStr(scene.gameMode));
         }
         if (g_requestPause) {
             g_requestPause = false;
             if (g_playState == PlayState::Playing) {
                 g_playState = PlayState::Paused;
-                setMouseCapture(hwnd, false);
+                setMouseCapture(g_viewportHwnd, false);
+                syncViewportChildBounds();
+                if (g_useWebStudio) g_studioWebView.pushEvent("play_state", "{\"state\":\"Paused\"}");
             }
         }
         if (g_requestStop) {
             g_requestStop = false;
             g_playState = PlayState::Stopped;
-            setMouseCapture(hwnd, false);
+            g_vpFlyMode = false;
+            setMouseCapture(g_viewportHwnd, false);
+            syncViewportChildBounds();
             if (!g_playSnapshotJson.empty()) {
                 std::string rErr;
                 projectSys.loadVSceneFromString(g_playSnapshotJson, ecs, scene, rErr);
                 physicsWorld.resetAllBodies();
                 physicsWorld.syncEntities(ecs);
+            }
+            if (g_useWebStudio) {
+                g_studioWebView.pushEvent("play_state", "{\"state\":\"Stopped\"}");
+                g_studioWebView.pushEvent("scene_changed", "{}");
             }
             VERO_LOG_INFO("EDITOR", "Stopped Play Mode — restored snapshot & reset physics");
         }
@@ -1167,6 +1475,7 @@ int main(int argc, char** argv) {
                 std::string uErr;
                 projectSys.loadVSceneFromString(restoreJson, ecs, scene, uErr);
                 physicsWorld.syncEntities(ecs);
+                if (g_useWebStudio) g_studioWebView.pushEvent("scene_changed", "{}");
             }
         }
         if (g_requestRedo) {
@@ -1176,13 +1485,18 @@ int main(int argc, char** argv) {
                 std::string uErr;
                 projectSys.loadVSceneFromString(restoreJson, ecs, scene, uErr);
                 physicsWorld.syncEntities(ecs);
+                if (g_useWebStudio) g_studioWebView.pushEvent("scene_changed", "{}");
             }
         }
         if (!g_pendingSceneLoad.empty()) {
             std::string nextP = g_pendingSceneLoad;
             g_pendingSceneLoad.clear();
             std::string lErr;
-            if (projectSys.loadVScene(nextP, ecs, scene, lErr)) physicsWorld.syncEntities(ecs);
+            if (projectSys.loadVScene(nextP, ecs, scene, lErr)) {
+                physicsWorld.syncEntities(ecs);
+                player.initFromCamera(scene.camera);
+                if (g_useWebStudio) g_studioWebView.pushEvent("scene_changed", "{}");
+            }
         }
 
         // BUG-001: Fixed Timestep (1/60s, max 4 substeps) in main loop — independent of AgentServer stepCount
@@ -1323,7 +1637,10 @@ int main(int argc, char** argv) {
                 hudState.debugMode = scene.env.debugMode;
                 hudState.exposure = scene.env.exposure;
             }
+            bool prevHudVis = hudState.hudVisible;
+            if (g_useWebStudio && g_playState != PlayState::Playing) hudState.hudVisible = false;
             hud.render(hudState);
+            hudState.hudVisible = prevHudVis;
         }
 
         // Sync AgentServer telemetry
@@ -1388,10 +1705,12 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (g_useWebStudio) g_studioWebView.shutdown();
     server.stop();
     cppHost.shutdown();
     jsEngine.shutdown();
     physicsWorld.shutdown();
     renderer.shutdown();
+    CoUninitialize();
     return g_exitCode;
 }
