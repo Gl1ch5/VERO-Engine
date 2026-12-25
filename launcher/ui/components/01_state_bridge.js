@@ -1,5 +1,5 @@
 let state = {
-  launcherVersion: "0.6.2.5",
+  launcherVersion: "0.6.2.6",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   defaultProjectsDir: "",
@@ -118,6 +118,7 @@ function switchTab(tabName) {
   if (tabName === "engine") checkLatestRelease();
   if (tabName === "templates") loadTemplatesCatalog();
   if (tabName === "settings") populateSettingsForm();
+  if (tabName === "agent") renderAgentTab();
 }
 
 function buildVersionOptionsHtml(selectedVer) {

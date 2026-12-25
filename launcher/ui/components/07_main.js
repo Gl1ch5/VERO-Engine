@@ -65,6 +65,7 @@ async function initApp() {
   };
 
   document.getElementById("btn-check-updates").onclick = checkLatestRelease;
+  if (typeof bindAgentTabEvents === "function") bindAgentTabEvents();
   document.getElementById("btn-refresh-changelogs").onclick = loadChangelogs;
 
   document.getElementById("btn-save-settings").onclick = async () => {

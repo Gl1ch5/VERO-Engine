@@ -9,7 +9,7 @@ import os
 import sys
 import zipfile
 
-VERSION = "0.6.2.5"
+VERSION = "0.6.2.6"
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_OUT = os.environ.get("VERO_BUILD_OUT", "/tmp/vero_build/out")
 SL_BINS = os.environ.get("VERO_SL_BINS", "/tmp/vero_sl_bins")
@@ -105,6 +105,8 @@ def build_engine_zip():
             n += add_file(zf, os.path.join(REPO_ROOT, doc), doc)
         n += add_dir(zf, os.path.join(REPO_ROOT, "docs", "schemas"), "docs/schemas")
         n += add_file(zf, os.path.join(REPO_ROOT, "docs", "API_LLM.md"), "docs/API_LLM.md")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "docs", "agent"), "docs/agent")
+        n += add_dir(zf, os.path.join(REPO_ROOT, "sdk"), "sdk")
 
     sz_mb = os.path.getsize(out_zip) / (1024 * 1024)
     print(f"[Package] {out_zip}: {n} files ({sz_mb:.2f} MB)")

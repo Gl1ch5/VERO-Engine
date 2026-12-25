@@ -64,6 +64,13 @@ public:
     std::atomic<uint32_t> requestedStepSeed{1337u};
     std::atomic<bool> stepDone{false};
     std::function<bool(const std::string&, const Json&, Json&)> extendedCommandFn;
+    std::mutex customCmdMtx;
+    std::map<std::string, std::function<std::string(const std::string&)>> customAddonCommands;
+
+    void registerCustomCommand(const std::string& action, std::function<std::string(const std::string&)> fn) {
+        std::lock_guard<std::mutex> lk(customCmdMtx);
+        customAddonCommands[action] = std::move(fn);
+    }
 
     std::atomic<bool> screenshotRequested{false};
     std::atomic<int> screenshotPassOverride{-1};
@@ -283,6 +290,25 @@ private:
             ok["results"] = results;
             return ok;
         }
+        {
+            std::function<std::string(const std::string&)> customFn;
+            {
+                std::lock_guard<std::mutex> lk(customCmdMtx);
+                auto it = customAddonCommands.find(act);
+                if (it != customAddonCommands.end()) customFn = it->second;
+            }
+            if (customFn) {
+                try {
+                    std::string raw = customFn(cmd.dump());
+                    return Json::parse(raw.empty() ? "{\"ok\":true}" : raw);
+                } catch (...) {
+                    Json r = Json::object();
+                    r["ok"] = false;
+                    r["error"] = "Custom addon command returned invalid JSON";
+                    return r;
+                }
+            }
+        }
         if (extendedCommandFn) {
             Json extResp = Json::object();
             if (extendedCommandFn(act, cmd, extResp)) return extResp;
@@ -481,7 +507,7 @@ private:
                 err["error"] = ex.what();
                 sendText(client, 400, "Bad Request", "application/json", err.dump());
             }
-        } else if (method == "POST" && path == "/api/command") {
+        } else if (method == "POST" && (path == "/api/command" || path == "/cmd")) {
             try {
                 Json cmd = Json::parse(body);
                 if (cmd.isObject() && cmd["action"].asStr() == "batch" && cmd["commands"].isArray()) {
@@ -507,7 +533,7 @@ private:
                 err["error"] = ex.what();
                 sendText(client, 400, "Bad Request", "application/json", err.dump());
             }
-        } else if (method == "GET" && path == "/api/screenshot") {
+        } else if (method == "GET" && (path == "/api/screenshot" || path == "/screenshot")) {
             int passOvr = parsePassName(getQueryParam(query, "pass"));
             screenshotReady = false;
             screenshotPassOverride = passOvr;

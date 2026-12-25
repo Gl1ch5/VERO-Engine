@@ -1,0 +1,11 @@
+{
+  "format": "vero.addon",
+  "id": "sample_native",
+  "name": "Sample Native Addon",
+  "version": "1.0.0",
+  "type": "native",
+  "category": "Gameplay",
+  "description": "Minimal native C++ DLL addon with hot-reload and custom AgentServer command.",
+  "entry": "addons/sample_native/sample_native.dll",
+  "source": "addons/sample_native/main.cpp"
+}

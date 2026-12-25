@@ -1,4 +1,4 @@
-# AGENTS.md — VERO Engine v0.6.1 AI Agent Development Guide
+# AGENTS.md — VERO Engine v0.6.2.6 AI Agent Development Guide
 
 VERO Engine is a **Pure Hardware Path Tracing** C++20 game engine (`Vulkan 1.2+`, `VK_KHR_ray_query`, `NVIDIA Streamline SDK v2.14.16` DLSS Ray Reconstruction, `Jolt Physics`, `XPBD Ropes`, `QuickJS-ng`, `miniaudio`).
 
@@ -70,3 +70,10 @@ python3 package_release.py
 - **CSG Module (`engine/modules/csg/`):** BSP-CSG solver supporting `CSGCombiner`, `CSGBox`, `CSGCylinder`, `CSGSphere`, `CSGTorus`, `CSGPolygon` with `Union`, `Subtraction`, `Intersection`, `useCollision` (Jolt `MeshShape`), and `Bake to Static Mesh` (`.glb`).
 - **Blockout Primitives & Built-in Prefabs (`engine://prefabs/`):** 11 blockout shapes (`Cube`, `Plane`, `Sphere`, `Cylinder`, `Cone`, `Torus`, `Ramp`, `Stairs`, `Arch`, `Pipe`, `Corner`), 8 `engine://dev_materials/` (`blue`, `dark`, `light`, `orange`, `slate`, `green`, `glass`, `emissive`), 7 prefabs (`door_hinged`, `window_glass`, `wall_doorway`, `wall_window`, `pillar`, `crate_physics`, `lamp_panel`), and `Alt + Drag` gizmo duplication.
 - **Starter Template `Welcome Gym` (`templates/welcome_gym/`):** 6-zone interactive showcase gym + updated 40×40 m `Basic Sky`.
+
+
+## v0.6.2.6 Portable Addons, Native C ABI SDK & Modular Agent Docs
+- **Modular Agent Docs (`docs/agent/`)**: Start with `docs/agent/00_INDEX.md` and read only the targeted file (`01_ENGINE_INVARIANTS.md` .. `05_AGENT_PLAYBOOK.md`) to save context tokens.
+- **Update-Safe Project Addons (`<project>/addons/<id>/`)**: `AddonManager` (`engine/src/addon_manager.hpp`) loads both QuickJS script addons (`index.js`) and multiple Native C++ DLL addons (`<id>.dll`) with hot-reload.
+- **Native C ABI v2 (`sdk/include/vero_addon_api.h`)**: Versioned `VeroHostAPI` supporting ECS, custom `.vscene` components, primary physics backend replacement (`registerPhysicsBackend` — e.g. NVIDIA PhysX), custom physics solvers (`registerCustomSolver`), Vulkan Render/Compute Bridge (`getVulkanContext` + `registerRenderHook` for Niagara-like GPU VFX), and custom `AgentServer` HTTP commands (`registerAgentCommand`).
+- **One-Command Native Build**: `sdk/build_addon.bat <src.cpp> <out.dll>` auto-detects VERO Launcher's managed Zig C++ toolchain (`%LOCALAPPDATA%\VERO\toolchain\zig\zig.exe`), `zig`, `clang++`, or MSVC `cl.exe`.

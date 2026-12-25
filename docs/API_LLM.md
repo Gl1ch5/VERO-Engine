@@ -1,6 +1,6 @@
-# VERO Engine v0.6.1 — AI-First Control API (`AgentServer` / MCP Bridge)
+# VERO Engine v0.6.2.6 — AI-First Control API (`AgentServer` / MCP Bridge)
 
-VERO Engine exposes a local HTTP/JSON-RPC control server at `http://127.0.0.1:7777` (`POST /cmd` with JSON body containing `"action"`). All file formats have formal JSON Schemas in `docs/schemas/`.
+VERO Engine exposes a local HTTP/JSON-RPC control server at `http://127.0.0.1:7777` (`POST /api/command` or alias `POST /cmd` with JSON body containing `"action"`, plus `GET /api/state`, `GET /api/objects`, `GET /api/object?id=<name>`, `GET /api/screenshot` / `GET /screenshot`, and custom addon actions via `registerAgentCommand`). All file formats have formal JSON Schemas in `docs/schemas/`.
 
 ## Simulation & Editor Control
 | Action | Parameters | Description |

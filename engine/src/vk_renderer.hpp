@@ -11,6 +11,8 @@
 #include "decal_system.hpp"
 #include "scatter_system.hpp"
 #include "vfx_pass.hpp"
+#include "../../sdk/include/vero_addon_api.h"
+#include <functional>
 #if defined(_WIN32) && defined(AETHER_ENABLE_IMGUI)
   #ifndef IMGUI_IMPL_VULKAN_NO_PROTOTYPES
     #define IMGUI_IMPL_VULKAN_NO_PROTOTYPES
@@ -104,6 +106,35 @@ public:
     DecalSystem decalSystem;
     ScatterSystem scatterSystem;
     VfxPass vfxPass;
+    // Native Addon Vulkan Render/Compute Hooks (zero overhead when unbound)
+    std::function<bool(const VeroRenderFrameInfo&)> onAddonComputePrePass;
+    std::function<bool(const VeroRenderFrameInfo&)> onAddonVfxPass;
+    std::function<bool(const VeroRenderFrameInfo&)> onAddonPostPass;
+
+    bool fillAddonVulkanContext(VeroVulkanContext* out) const {
+        if (!out || out->structSize < sizeof(VeroVulkanContext) || device == VK_NULL_HANDLE) return false;
+        out->vkInstance = reinterpret_cast<void*>(instance);
+        out->vkPhysicalDevice = reinterpret_cast<void*>(physDevice);
+        out->vkDevice = reinterpret_cast<void*>(device);
+        out->vkGraphicsQueue = reinterpret_cast<void*>(queue);
+        out->graphicsQueueFamily = queueFamily;
+        out->vkGetDeviceProcAddr = reinterpret_cast<void*>(vk.vkGetDeviceProcAddr);
+        out->renderWidth = renderW;
+        out->renderHeight = renderH;
+        out->displayWidth = displayW;
+        out->displayHeight = displayH;
+        out->imgHdrOutput = reinterpret_cast<void*>(imgHdrOutput.image);
+        out->imgHdrOutputView = reinterpret_cast<void*>(imgHdrOutput.view);
+        out->imgDepth = reinterpret_cast<void*>(gDepth.image);
+        out->imgDepthView = reinterpret_cast<void*>(gDepth.view);
+        out->imgGBufferAlbedo = reinterpret_cast<void*>(gAlbedoMetal.image);
+        out->imgGBufferAlbedoView = reinterpret_cast<void*>(gAlbedoMetal.view);
+        out->imgGBufferNormal = reinterpret_cast<void*>(gNormalRough.image);
+        out->imgGBufferNormalView = reinterpret_cast<void*>(gNormalRough.view);
+        out->uboSceneBuffer = reinterpret_cast<void*>(uboBuf.buffer);
+        out->tlasHandle = hwRtSupported ? reinterpret_cast<void*>(rtAccel.tlas) : nullptr;
+        return true;
+    }
     VfxSettings vfxSettings;
 
     // GPU Timestamp Profiler (VkQueryPool)
@@ -1942,6 +1973,35 @@ public:
         // Pass 0: Legacy Radiance Cascades removed in v0.6.0 (BUG-009) — pure Path Tracing!
         writeTs(2);
 
+        // Native Addon Render Frame Info (prepared lazily only if any render hook is bound)
+        VeroRenderFrameInfo addonFrame{};
+        if (onAddonComputePrePass || onAddonVfxPass || onAddonPostPass) {
+            addonFrame.structSize = sizeof(VeroRenderFrameInfo);
+            addonFrame.vkCommandBuffer = reinterpret_cast<void*>(cmdBuf);
+            addonFrame.renderWidth = renderW;
+            addonFrame.renderHeight = renderH;
+            addonFrame.displayWidth = displayW;
+            addonFrame.displayHeight = displayH;
+            addonFrame.frameIndex = frameIndex;
+            addonFrame.elapsedTime = elapsedTime;
+            addonFrame.deltaTime = lastDeltaTime;
+            std::memcpy(addonFrame.currViewProj.m, currVP.m, sizeof(addonFrame.currViewProj.m));
+            std::memcpy(addonFrame.prevViewProj.m, prevVPForSl.m, sizeof(addonFrame.prevViewProj.m));
+            Vec3 rV, uV, fV;
+            cam.getBasis(rV, uV, fV);
+            addonFrame.camera.position = {cam.position.x, cam.position.y, cam.position.z};
+            addonFrame.camera.yaw = cam.yaw;
+            addonFrame.camera.pitch = cam.pitch;
+            addonFrame.camera.fovDeg = cam.fovDeg;
+            addonFrame.camera.forward = {fV.x, fV.y, fV.z};
+            addonFrame.camera.right = {rV.x, rV.y, rV.z};
+            addonFrame.camera.up = {uV.x, uV.y, uV.z};
+            if (onAddonComputePrePass && onAddonComputePrePass(addonFrame)) {
+                computeBarrier();
+                vk.vkCmdBindDescriptorSets(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeLayout, 0, 1, &descSets[pingPong], 0, nullptr);
+            }
+        }
+
         // Pass 1: Analytical G-Buffer + OBB Decals + Glass/Water + Depth/MVec/ReactiveMask
         vk.vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeGBuffer);
         vk.vkCmdDispatch(cmdBuf, rgx, rgy, 1);
@@ -2033,6 +2093,11 @@ public:
         }
         writeTs(7);
 
+        if (onAddonVfxPass && onAddonVfxPass(addonFrame)) {
+            computeBarrier();
+            vk.vkCmdBindDescriptorSets(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeLayout, 0, 1, &descSets[pingPong], 0, nullptr);
+        }
+
         // Pass 5.5: Compute Auto-Exposure (64-bin log2 luminance histogram + smooth adaptation)
         if (pipeAutoExp) {
             vk.vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeAutoExp);
@@ -2043,6 +2108,10 @@ public:
         // Pass 6: Volumetric Fog Bilateral Composite + Mini-ReShade Tone Mapping + 3D LUT + PS1 HUD Overlay
         vk.vkCmdBindPipeline(cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipePost);
         vk.vkCmdDispatch(cmdBuf, dgx, dgy, 1);
+        if (onAddonPostPass) {
+            computeBarrier();
+            onAddonPostPass(addonFrame);
+        }
         writeTs(8);
 
         transitionImage(cmdBuf, imgFinal.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

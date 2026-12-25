@@ -41,7 +41,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const char* kLauncherVersion = "0.6.2.5";
+static constexpr const char* kLauncherVersion = "0.6.2.6";
 static constexpr const char* kDefaultRepo     = "Gl1ch5/VERO-Engine";
 static constexpr UINT        WM_RPC_RESPONSE  = WM_APP + 101;
 
@@ -185,6 +185,7 @@ static fs::path getUpdatesDir()    { return getDataRoot() / L"updates"; }
 static fs::path getWebRoot()       { return getDataRoot() / L"launcher_web"; }
 static fs::path getStateFile()     { return getDataRoot() / L"launcher_state.json"; }
 static fs::path getDefaultProjDir(){ return getDocumentsDir() / L"VeroProjects"; }
+static fs::path getToolchainDir()  { return getDataRoot() / L"toolchain" / L"zig"; }
 
 static void writeBinaryFile(const fs::path& p, const unsigned char* data, size_t len) {
     std::error_code ec;
@@ -458,7 +459,7 @@ static bool httpRequest(const std::string& urlUtf8, std::string* outBody, const 
         return false;
     }
 
-    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.2.5", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.2.6", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) { errOut = "WinHttpOpen failed"; return false; }
 
@@ -941,9 +942,9 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         auto vers = scanInstalledVersions(st);
         struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
         static const TplMeta catalog[] = {
-            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.2.5 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.5/VeroDemo-0.6.2.5.zip"},
-            {"first_person", "First-Person Arena", "VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.5/VeroDemo-0.6.2.5.zip"},
-            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.2.5.zip"},
+            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.2.6 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.6/VeroDemo-0.6.2.6.zip"},
+            {"first_person", "First-Person Arena", "VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.6/VeroDemo-0.6.2.6.zip"},
+            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.2.6.zip"},
             {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  ""}
         };
         std::ostringstream ss;
@@ -975,7 +976,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
     if (method == "download_template") {
         std::string tplId = params.has("id") ? params["id"].asStr("first_person") : "first_person";
         std::string url   = params.has("url") ? params["url"].asStr("") : "";
-        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.5/VeroDemo-0.6.2.5.zip";
+        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.6/VeroDemo-0.6.2.6.zip";
         std::error_code ec;
         fs::path tplRoot = getDataRoot() / L"templates";
         fs::path destDir = tplRoot / toWide(tplId);
@@ -998,7 +999,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         if (tplId == "first_person") foundVero = findProjectVeroRecursive(extractTmp / L"VeroDemo-FirstPerson");
         if (foundVero.empty()) foundVero = findProjectVeroRecursive(extractTmp / L"templates" / toWide(tplId));
         if (foundVero.empty()) {
-            // Also handle GitHub source zip root folder (VERO-Engine-0.6.2.5/templates/<id>)
+            // Also handle GitHub source zip root folder (VERO-Engine-0.6.2.6/templates/<id>)
             for (const auto& entry : fs::directory_iterator(extractTmp, ec)) {
                 if (entry.is_directory()) {
                     fs::path cand = findProjectVeroRecursive(entry.path() / L"templates" / toWide(tplId));
@@ -1260,6 +1261,175 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         return "{\"ok\":true}";
     }
 
+    if (method == "copy_to_clipboard") {
+        std::string text = params.has("text") ? params["text"].asStr() : "";
+        std::wstring w = toWide(text);
+        bool ok = false;
+        if (OpenClipboard(g_hwnd)) {
+            EmptyClipboard();
+            HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+            if (hMem) {
+                void* dst = GlobalLock(hMem);
+                if (dst) {
+                    memcpy(dst, w.c_str(), (w.size() + 1) * sizeof(wchar_t));
+                    GlobalUnlock(hMem);
+                    SetClipboardData(CF_UNICODETEXT, hMem);
+                    ok = true;
+                }
+            }
+            CloseClipboard();
+        }
+        return ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"Clipboard open failed\"}";
+    }
+
+    if (method == "get_toolchain_status") {
+        fs::path zigExe = getToolchainDir() / L"zig.exe";
+        std::error_code ec;
+        bool installed = fs::exists(zigExe, ec);
+        return "{\"ok\":true,\"installed\":" + std::string(installed ? "true" : "false") +
+               ",\"zigPath\":\"" + jsonEsc(installed ? toUtf8(zigExe.wstring()) : "") +
+               "\",\"toolchainDir\":\"" + jsonEsc(toUtf8(getToolchainDir().wstring())) + "\"}";
+    }
+
+    if (method == "install_zig_toolchain") {
+        const std::string zigUrl = "https://ziglang.org/download/0.14.1/zig-windows-x86_64-0.14.1.zip";
+        fs::path tmpZip = getUpdatesDir() / L"zig-windows-x86_64-0.14.1.zip";
+        std::string err;
+        if (!httpRequest(zigUrl, nullptr, &tmpZip, err)) {
+            return "{\"ok\":false,\"error\":\"Download failed: " + jsonEsc(err) + "\"}";
+        }
+        fs::path tmpExtract = getDataRoot() / L"toolchain" / L"zig_extract_tmp";
+        std::error_code ec;
+        fs::remove_all(tmpExtract, ec);
+        if (!extractZipSilent(tmpZip, tmpExtract)) {
+            fs::remove(tmpZip, ec);
+            return "{\"ok\":false,\"error\":\"Failed to extract Zig archive\"}";
+        }
+        fs::remove(tmpZip, ec);
+
+        // Locate zig.exe inside extracted archive (typically in zig-windows-x86_64-0.14.1/)
+        fs::path srcRoot;
+        for (const auto& entry : fs::recursive_directory_iterator(tmpExtract, ec)) {
+            if (entry.is_regular_file() && entry.path().filename() == L"zig.exe") {
+                srcRoot = entry.path().parent_path();
+                break;
+            }
+        }
+        if (srcRoot.empty()) {
+            fs::remove_all(tmpExtract, ec);
+            return "{\"ok\":false,\"error\":\"zig.exe not found inside archive\"}";
+        }
+        fs::path destDir = getToolchainDir();
+        fs::remove_all(destDir, ec);
+        fs::create_directories(destDir.parent_path(), ec);
+        fs::rename(srcRoot, destDir, ec);
+        if (ec) {
+            fs::copy(srcRoot, destDir, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        }
+        fs::remove_all(tmpExtract, ec);
+
+        fs::path zigExe = destDir / L"zig.exe";
+        bool installed = fs::exists(zigExe, ec);
+        if (!installed) {
+            return "{\"ok\":false,\"error\":\"Failed to finalize Zig toolchain install\"}";
+        }
+        return "{\"ok\":true,\"installed\":true,\"zigPath\":\"" + jsonEsc(toUtf8(zigExe.wstring())) +
+               "\",\"toolchainDir\":\"" + jsonEsc(toUtf8(destDir.wstring())) + "\"}";
+    }
+
+    if (method == "list_project_addons") {
+        std::string projPath = params.has("projectPath") ? params["projectPath"].asStr() : "";
+        if (projPath.empty()) return "{\"ok\":true,\"addons\":[]}";
+        fs::path pDir = fs::path(toWide(projPath));
+        if (pDir.filename() == L"project.vero") pDir = pDir.parent_path();
+        fs::path addonsDir = pDir / L"addons";
+        std::error_code ec;
+        std::string out = "{\"ok\":true,\"addons\":[";
+        bool first = true;
+        if (fs::exists(addonsDir, ec) && fs::is_directory(addonsDir, ec)) {
+            for (const auto& dirIt : fs::directory_iterator(addonsDir, ec)) {
+                if (!dirIt.is_directory()) continue;
+                fs::path aj = dirIt.path() / L"addon.json";
+                if (!fs::exists(aj, ec)) continue;
+                std::string id = toUtf8(dirIt.path().filename().wstring());
+                std::string name = id, ver = "1.0.0", type = "script", entry = "";
+                std::ifstream ifs(aj, std::ios::binary);
+                if (ifs) {
+                    std::string raw((std::istreambuf_iterator<char>(ifs)), {});
+                    try {
+                        aether::Json j = aether::Json::parse(raw);
+                        if (j.has("id")) id = j["id"].asStr(id);
+                        if (j.has("name")) name = j["name"].asStr(name);
+                        if (j.has("version")) ver = j["version"].asStr(ver);
+                        if (j.has("type")) type = j["type"].asStr(type);
+                        if (j.has("entry")) entry = j["entry"].asStr(entry);
+                    } catch (...) {}
+                }
+                if (!first) out += ",";
+                first = false;
+                out += "{\"id\":\"" + jsonEsc(id) + "\",\"name\":\"" + jsonEsc(name) +
+                       "\",\"version\":\"" + jsonEsc(ver) + "\",\"type\":\"" + jsonEsc(type) +
+                       "\",\"entry\":\"" + jsonEsc(entry) + "\",\"dir\":\"" + jsonEsc(toUtf8(dirIt.path().wstring())) + "\"}";
+            }
+        }
+        out += "]}";
+        return out;
+    }
+
+    if (method == "submit_addon_optin") {
+        std::string projPath = params.has("projectPath") ? params["projectPath"].asStr() : "";
+        std::string addonId = params.has("addonId") ? params["addonId"].asStr() : "";
+        std::string uploadUrl = params.has("uploadUrl") ? params["uploadUrl"].asStr() : "";
+        bool doUpload = params.has("doUpload") && params["doUpload"].asBool(false);
+        if (projPath.empty() || addonId.empty()) {
+            return "{\"ok\":false,\"error\":\"Missing projectPath or addonId\"}";
+        }
+        fs::path pDir = fs::path(toWide(projPath));
+        if (pDir.filename() == L"project.vero") pDir = pDir.parent_path();
+        fs::path addonDir = pDir / L"addons" / toWide(addonId);
+        std::error_code ec;
+        if (!fs::exists(addonDir, ec)) {
+            return "{\"ok\":false,\"error\":\"Addon folder not found\"}";
+        }
+        fs::path zipOut = pDir / L"addons" / toWide(addonId + "_share.zip");
+        fs::remove(zipOut, ec);
+
+        // Package addon directory into zip via PowerShell Compress-Archive
+        std::wstring psCmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Compress-Archive -Path '" +
+                             addonDir.wstring() + L"\\*' -DestinationPath '" + zipOut.wstring() + L"' -Force\"";
+        STARTUPINFOW si{}; si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        std::vector<wchar_t> cmdBuf(psCmd.begin(), psCmd.end());
+        cmdBuf.push_back(L'\0');
+        if (CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 30000);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        if (!fs::exists(zipOut, ec)) {
+            return "{\"ok\":false,\"error\":\"Failed to package addon zip\"}";
+        }
+        std::string uploadNote = "Packaged locally (no upload requested)";
+        if (doUpload && !uploadUrl.empty()) {
+            std::wstring curlCmd = L"curl.exe -sS --max-time 25 -X POST -F \"addon_id=" + toWide(addonId) +
+                                   L"\" -F \"file=@" + zipOut.wstring() + L"\" \"" + toWide(uploadUrl) + L"\"";
+            STARTUPINFOW csi{}; csi.cb = sizeof(csi);
+            PROCESS_INFORMATION cpi{};
+            std::vector<wchar_t> cBuf(curlCmd.begin(), curlCmd.end());
+            cBuf.push_back(L'\0');
+            DWORD exitCode = 1;
+            if (CreateProcessW(nullptr, cBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &csi, &cpi)) {
+                WaitForSingleObject(cpi.hProcess, 30000);
+                GetExitCodeProcess(cpi.hProcess, &exitCode);
+                CloseHandle(cpi.hThread);
+                CloseHandle(cpi.hProcess);
+            }
+            uploadNote = (exitCode == 0) ? "Uploaded to server" : "Packaged locally (server upload returned error or offline)";
+        }
+        return "{\"ok\":true,\"zipPath\":\"" + jsonEsc(toUtf8(zipOut.wstring())) +
+               "\",\"note\":\"" + jsonEsc(uploadNote) + "\"}";
+    }
+
     return "{\"ok\":false,\"error\":\"Unknown method\"}";
 }
 
@@ -1483,7 +1653,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                     // UI dialogs must run on UI thread; network/download/extract run on worker thread
                     bool runOnUiThread = (method == "pick_folder" || method == "pick_icon" ||
                                           method == "import_project" || method == "import_engine" ||
-                                          method == "open_folder" || method == "launch_project");
+                                          method == "open_folder" || method == "launch_project" || method == "copy_to_clipboard");
                     if (runOnUiThread) {
                         std::string resp = handleRpcSync(method, params);
                         PostMessageW(g_hwnd, WM_RPC_RESPONSE, 0, reinterpret_cast<LPARAM>(new RpcReply{callId, std::move(resp)}));
@@ -1500,7 +1670,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                 g_webview->add_WebMessageReceived(msgHandler, &tok);
                 msgHandler->Release();
 
-                g_webview->Navigate(L"https://vero.local/ui/index.html?v=0.6.2.5");
+                g_webview->Navigate(L"https://vero.local/ui/index.html?v=0.6.2.6");
             }
             return S_OK;
         });

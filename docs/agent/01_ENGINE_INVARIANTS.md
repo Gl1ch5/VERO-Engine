@@ -1,0 +1,23 @@
+# 01 — VERO Engine Invariants & Geometry Rules
+
+- **Renderer**: Pure Hardware Path Tracing (`Vulkan 1.2+`, `VK_KHR_ray_query`, `NVIDIA Streamline SDK v2.14.16` DLSS-RR, SW-BVH fallback via `--sw-rt`). Never rely on baked lightmaps or hybrid raster passes.
+- **Scale = Half-Extents** (critical!):
+  - `box`: `scale` is **half-extents** (`totalSize = 2 * scale`). A floor of `20x0.5x20 m` uses `scale: [10, 0.25, 10]`.
+  - `sphere`: `radius = scale.x`.
+  - `cylinder`: `radius = scale.x`, `halfHeight = scale.y`.
+- **Hierarchy & Prefabs (`.vprefab`)**:
+  - `worldPosition = parent.worldPosition + parent.worldRotation.rotateVec(localPos * parent.worldScale)`.
+  - Author prefabs with a `(1,1,1)` empty root, bottom-center pivot `(0,0,0)`, and direct geometry children.
+  - Call `updateHierarchy()` after spawning or reparenting entities.
+- **Path-Traced Water vs Glass**:
+  - Glass: `transmission` in `[0.5, 1.5]`, `ior: 1.5`, `tlasMask: 2`.
+  - Dielectric Water: `transmission: 2.0` (`> 1.5`), `roughness: 0.01`, `ior: 1.333`, `detail: "water"`, `tlasMask: 2`. Gives animated Gerstner ripples, Schlick Fresnel, Beer-Lambert depth absorption, and caustics.
+- **TLAS Masks**: `0x01` = opaque, `0x02` = water & glass (excluded from shadow rays), `0x04` = grass/foliage.
+- **VERO Grid Prototyping Materials** (`worldUV: true`, distortion-free `1.0m` grid):
+  - `engine://dev_materials/vero_grid_dark.vmat` (floors/roads)
+  - `engine://dev_materials/vero_grid_light.vmat` (walls/ceilings)
+  - `engine://dev_materials/vero_grid_orange.vmat` (ramps/triggers/hazards)
+  - `engine://dev_materials/vero_grid_blue.vmat` (dynamic physics props)
+  - `engine://dev_materials/vero_grid_slate.vmat` (pillars/machinery)
+  - `engine://dev_materials/vero_grid_green.vmat` (safe/goal zones)
+- **GPU Struct Alignment (if authoring shaders)**: `GpuMaterial` = 80 B, `GpuObject` = 80 B, `GpuLight` = 64 B, `SceneUBO` = 432 B.

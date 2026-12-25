@@ -22,6 +22,7 @@
 #include "physics/xpbd_rope.hpp"
 #include "scripting_js.hpp"
 #include "scripting_cpp.hpp"
+#include "addon_manager.hpp"
 #include "ui_bridge.hpp"
 #include "font_loader.hpp"
 #include "logger.hpp"
@@ -1168,6 +1169,8 @@ int main(int argc, char** argv) {
     vero::PhysicsWorld physicsWorld;
     vero::JsScriptingEngine jsEngine;
     vero::CppHotReloadHost cppHost;
+    vero::AddonRenderHookRegistry addonRenderHooks;
+    vero::AddonManager addonMgr;
     vero::UiBridge uiBridge;
     vero::FontLoader fontLoader;
     g_veroEcs = &ecs;
@@ -1199,7 +1202,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.2.5 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2.6 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -1407,7 +1410,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.5", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.6", MB_ICONERROR);
         return 1;
     }
 
@@ -1441,6 +1444,36 @@ int main(int argc, char** argv) {
     server.projectSys = &projectSys;
     server.uiBridge = &uiBridge;
     server.start(&scene, renderer.gpuName, 7777);
+
+    // Initialize Unified Portable Addon Manager (JS + Native C ABI v2 DLLs)
+    renderer.onAddonComputePrePass = [&](const VeroRenderFrameInfo& info) {
+        return addonRenderHooks.invokeComputePrePass(info);
+    };
+    renderer.onAddonVfxPass = [&](const VeroRenderFrameInfo& info) {
+        return addonRenderHooks.invokeVfxPass(info);
+    };
+    renderer.onAddonPostPass = [&](const VeroRenderFrameInfo& info) {
+        return addonRenderHooks.invokePostPass(info);
+    };
+    addonMgr.ctx.ecs = &ecs;
+    addonMgr.ctx.physics = &physicsWorld;
+    addonMgr.ctx.proj = &projectSys;
+    addonMgr.ctx.scene = &scene;
+    addonMgr.ctx.js = &jsEngine;
+    addonMgr.ctx.renderHooks = &addonRenderHooks;
+    addonMgr.ctx.keyQueryFn = jsEngine.keyQueryFn;
+    addonMgr.ctx.vkContextQueryFn = [&](VeroVulkanContext* outVk) {
+        return renderer.fillAddonVulkanContext(outVk);
+    };
+    addonMgr.ctx.agentCmdRegisterFn = [&](const std::string& actName, VeroAgentCmdFn fn, void* ud) {
+        server.registerCustomCommand(actName, [fn, ud](const std::string& paramsJson) -> std::string {
+            std::vector<char> buf(65536, 0);
+            int32_t n = fn(ud, paramsJson.c_str(), buf.data(), int32_t(buf.size()));
+            if (n <= 0) return "{\"ok\":true}";
+            return std::string(buf.data(), size_t(std::min<int32_t>(n, int32_t(buf.size() - 1))));
+        });
+    };
+    addonMgr.discoverAndLoad();
     server.extendedCommandFn = [&](const std::string& act, const Json& cmd, Json& resp) -> bool {
         resp = Json::object();
         if (act == "play")  { g_requestPlay = true;  resp["ok"] = true; resp["state"] = "playing"; return true; }
@@ -1553,7 +1586,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.2.5 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2.6 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -2279,6 +2312,7 @@ int main(int argc, char** argv) {
                 }
                 jsEngine.step(FIXED_DT, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
                 cppHost.step(FIXED_DT);
+                addonMgr.step(FIXED_DT, double(elapsed), renderer.frameIndex);
                 vero::ModuleContext mctx{&ecs, &g_inputSys, FIXED_DT, double(elapsed)};
                 g_modules.tickAll(mctx);
                 s_fixedAccum -= FIXED_DT;
@@ -2302,6 +2336,7 @@ int main(int argc, char** argv) {
             }
             jsEngine.step(FIXED_DT, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
             cppHost.step(FIXED_DT);
+            addonMgr.step(FIXED_DT, double(elapsed), renderer.frameIndex);
             vero::ModuleContext mctx{&ecs, &g_inputSys, FIXED_DT, double(elapsed)};
             g_modules.tickAll(mctx);
             if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
@@ -2331,6 +2366,7 @@ int main(int argc, char** argv) {
                 physicsWorld.step(sdt, ecs);
                 jsEngine.step(sdt, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
                 cppHost.step(sdt);
+                addonMgr.step(sdt, double(elapsed + i * sdt), renderer.frameIndex);
                 vero::ModuleContext mctx{&ecs, &g_inputSys, sdt, double(elapsed + i * sdt)};
                 g_modules.tickAll(mctx);
                 if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
@@ -2360,7 +2396,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.5\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.6\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
@@ -2460,7 +2496,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.2.5 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2.6 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"
@@ -2471,6 +2507,7 @@ int main(int argc, char** argv) {
 
     if (g_useWebStudio) g_studioWebView.shutdown();
     server.stop();
+    addonMgr.shutdown();
     cppHost.shutdown();
     jsEngine.shutdown();
     physicsWorld.shutdown();

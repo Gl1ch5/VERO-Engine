@@ -77,6 +77,7 @@ async function checkLatestRelease() {
   if (!metaEl || !actionsEl) return;
   metaEl.textContent = "Checking GitHub Releases...";
   const res = await callNative("check_latest_release");
+  if (typeof updateSidebarLauncherBadge === "function") updateSidebarLauncherBadge(res);
   actionsEl.innerHTML = "";
   if (!res.ok) {
     metaEl.textContent = `Offline or unavailable (${res.error || "network error"})`;
@@ -133,7 +134,7 @@ async function checkLatestRelease() {
     actionsEl.appendChild(btn);
   }
   if (setupAsset) {
-    const isNewer = res.version && res.version !== state.launcherVersion;
+    const isNewer = res.version && (typeof compareSemver4 === "function" ? compareSemver4(res.version, state.launcherVersion) > 0 : res.version !== state.launcherVersion);
     const btn = document.createElement("button");
     btn.className = "btn-secondary";
     btn.textContent = isNewer ? `Update launcher (${res.tag})` : "Reinstall launcher";
