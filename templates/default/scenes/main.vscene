@@ -1,35 +1,63 @@
 {
-  "format": "vero.vscene",
-  "version": "0.6.0",
+  "format": "vero-vscene",
+  "version": "0.6.1",
   "env": "scenes/default.venv",
   "entities": [
     {
-      "id": "ent_camera_main",
-      "name": "MainCamera",
-      "active": true,
-      "components": {
-        "Transform": {
-          "position": [
-            0.0,
-            1.7,
-            5.0
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
-        },
-        "Camera": {
-          "fov": 74.0,
-          "primary": true
-        }
+      "uid": "ent_arena_floor",
+      "name": "Arena Floor",
+      "transform": {"position": [0, -0.5, 0], "rotation": [0, 0, 0], "scale": [32, 1, 32]},
+      "meshRenderer": {"enabled": true, "primitive": "cube"},
+      "material": {"vmatPath": "engine://dev_materials/vero_grid_dark.vmat"},
+      "collider": {"enabled": true, "shape": "box", "halfExtents": [16, 0.5, 16]}
+    },
+    {
+      "uid": "ent_fluid_pool",
+      "name": "FluidVolume Pool",
+      "transform": {"position": [0, 0.4, -6], "rotation": [0, 0, 0], "scale": [12, 1.4, 12]},
+      "fluidVolume": {
+        "enabled": true,
+        "resolution": 256,
+        "viscosity": 0.08,
+        "damping": 0.992,
+        "vorticity": 1.85,
+        "flowDir": [0.45, 0.15]
       }
+    },
+    {
+      "uid": "ent_buoyant_cube_1",
+      "name": "Buoyant Crate A",
+      "transform": {"position": [-1.8, 1.3, -6.0], "rotation": [0, 15, 0], "scale": [1.0, 1.0, 1.0]},
+      "meshRenderer": {"enabled": true, "primitive": "cube"},
+      "material": {"vmatPath": "engine://dev_materials/vero_grid_orange.vmat"},
+      "rigidBody": {"enabled": true, "motionType": "dynamic", "mass": 18.0},
+      "collider": {"enabled": true, "shape": "box", "halfExtents": [0.5, 0.5, 0.5]},
+      "buoyancy": {"enabled": true, "buoyancyScale": 1.25, "linearDrag": 2.4, "flowDrag": 1.8}
+    },
+    {
+      "uid": "ent_buoyant_cube_2",
+      "name": "Buoyant Crate B",
+      "transform": {"position": [1.6, 1.5, -5.4], "rotation": [0, -25, 0], "scale": [0.9, 0.9, 0.9]},
+      "meshRenderer": {"enabled": true, "primitive": "cube"},
+      "material": {"vmatPath": "engine://dev_materials/vero_grid_blue.vmat"},
+      "rigidBody": {"enabled": true, "motionType": "dynamic", "mass": 14.0},
+      "collider": {"enabled": true, "shape": "box", "halfExtents": [0.45, 0.45, 0.45]},
+      "buoyancy": {"enabled": true, "buoyancyScale": 1.3, "linearDrag": 2.2, "flowDrag": 2.0}
+    },
+    {
+      "uid": "ent_cloth_banner",
+      "name": "Wind Banner (ClothXPBD)",
+      "transform": {"position": [5.5, 4.2, -6.0], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+      "cloth": {"enabled": true, "widthVerts": 12, "heightVerts": 10, "widthM": 2.4, "heightM": 1.8, "pinTopEdge": true, "breakTension": 1.8}
+    },
+    {
+      "uid": "ent_grab_prop",
+      "name": "Grabbable Physics Cube",
+      "transform": {"position": [0.0, 1.0, -1.5], "rotation": [0, 0, 0], "scale": [0.75, 0.75, 0.75]},
+      "meshRenderer": {"enabled": true, "primitive": "cube"},
+      "material": {"vmatPath": "engine://dev_materials/vero_grid_slate.vmat"},
+      "rigidBody": {"enabled": true, "motionType": "dynamic", "mass": 12.0},
+      "collider": {"enabled": true, "shape": "box", "halfExtents": [0.375, 0.375, 0.375]}
     }
   ]
 }

@@ -1,0 +1,101 @@
+#version 460
+// VERO Engine v0.6.1 — Fluid Simulation: Semi-Lagrangian Advection + Impulses + Obstacles
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+// RGBA16F: xy = velocity, z = height/density, w = foam
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D uFluidPrev;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D uFluidNext;
+// R8 / R16F obstacle mask (1.0 = solid obstacle, 0.0 = open water)
+layout(set = 0, binding = 2, r16f) uniform readonly image2D uObstacleMask;
+
+struct FluidImpulse {
+    vec4 posRadiusStrength; // xy = UV [0..1], z = radius (UV), w = height/foam strength
+    vec4 velDir;            // xy = velocity impulse, z = foam boost, w = unused
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer ImpulseBuffer {
+    uint count;
+    uint _pad0;
+    uint _pad1;
+    uint _pad2;
+    FluidImpulse impulses[];
+} uImpulses;
+
+layout(push_constant) uniform FluidAdvectPC {
+    vec2 invGridSize;
+    float dt;
+    float dissipation;
+    vec2 baseFlowDir;
+    float viscosity;
+    float foamDecay;
+} pc;
+
+vec4 sampleBilinear(ivec2 dim, vec2 uv) {
+    vec2 p = clamp(uv, vec2(0.0), vec2(1.0)) * vec2(dim) - vec2(0.5);
+    ivec2 i0 = clamp(ivec2(floor(p)), ivec2(0), dim - ivec2(1));
+    ivec2 i1 = min(i0 + ivec2(1), dim - ivec2(1));
+    vec2 f = clamp(p - vec2(i0), vec2(0.0), vec2(1.0));
+    vec4 c00 = imageLoad(uFluidPrev, i0);
+    vec4 c10 = imageLoad(uFluidPrev, ivec2(i1.x, i0.y));
+    vec4 c01 = imageLoad(uFluidPrev, ivec2(i0.x, i1.y));
+    vec4 c11 = imageLoad(uFluidPrev, i1);
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+
+void main() {
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dim = imageSize(uFluidNext);
+    if (gid.x >= dim.x || gid.y >= dim.y) return;
+
+    float obs = imageLoad(uObstacleMask, gid).r;
+    if (obs > 0.5) {
+        imageStore(uFluidNext, gid, vec4(0.0));
+        return;
+    }
+
+    vec2 uv = (vec2(gid) + 0.5) * pc.invGridSize;
+    vec4 cur = imageLoad(uFluidPrev, gid);
+
+    // Semi-Lagrangian backtrace
+    vec2 backUv = uv - cur.xy * pc.dt * pc.invGridSize;
+    vec4 adv = sampleBilinear(dim, backUv);
+
+    // Subtle viscous diffusion (Laplacian blend)
+    vec4 lap = (
+        imageLoad(uFluidPrev, clamp(gid + ivec2(1, 0), ivec2(0), dim - 1)) +
+        imageLoad(uFluidPrev, clamp(gid - ivec2(1, 0), ivec2(0), dim - 1)) +
+        imageLoad(uFluidPrev, clamp(gid + ivec2(0, 1), ivec2(0), dim - 1)) +
+        imageLoad(uFluidPrev, clamp(gid - ivec2(0, 1), ivec2(0), dim - 1))
+    ) * 0.25;
+    adv.xy = mix(adv.xy, lap.xy, clamp(pc.viscosity * pc.dt, 0.0, 0.25));
+
+    // Base flow & dissipation
+    adv.xy = mix(adv.xy, pc.baseFlowDir, clamp(pc.dt * 0.35, 0.0, 0.1)) * pc.dissipation;
+    adv.z *= mix(0.985, 0.999, pc.dissipation);
+    adv.w = max(0.0, adv.w * (1.0 - pc.foamDecay * pc.dt));
+
+    // Obstacle shoreline foam generation
+    float obsN = imageLoad(uObstacleMask, clamp(gid + ivec2(1, 0), ivec2(0), dim - 1)).r +
+                 imageLoad(uObstacleMask, clamp(gid - ivec2(1, 0), ivec2(0), dim - 1)).r +
+                 imageLoad(uObstacleMask, clamp(gid + ivec2(0, 1), ivec2(0), dim - 1)).r +
+                 imageLoad(uObstacleMask, clamp(gid - ivec2(0, 1), ivec2(0), dim - 1)).r;
+    if (obsN > 0.5) {
+        adv.w = min(1.0, adv.w + length(adv.xy) * pc.dt * 0.45);
+    }
+
+    // Inject impulses (Jolt bodies, player feet, raindrops, JS impulses)
+    uint n = min(uImpulses.count, 128u);
+    for (uint i = 0u; i < n; ++i) {
+        FluidImpulse imp = uImpulses.impulses[i];
+        vec2 d = uv - imp.posRadiusStrength.xy;
+        float r = max(imp.posRadiusStrength.z, 0.002);
+        float w = exp(-dot(d, d) / (r * r));
+        if (w > 0.001) {
+            adv.xy += imp.velDir.xy * w;
+            adv.z  += imp.posRadiusStrength.w * w;
+            adv.w   = min(1.0, adv.w + imp.velDir.z * w);
+        }
+    }
+
+    imageStore(uFluidNext, gid, adv);
+}

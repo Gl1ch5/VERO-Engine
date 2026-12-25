@@ -1,59 +1,71 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VERO PBR Material (.vmat)",
+  "title": "VERO Material (.vmat) v0.6.1",
   "type": "object",
-  "required": [
-    "name"
-  ],
   "properties": {
-    "format": {
-      "const": "vero.vmat"
-    },
-    "version": {
-      "type": "string"
-    },
     "name": {
       "type": "string"
     },
     "albedo": {
       "type": "array",
+      "items": {
+        "type": "number"
+      },
       "minItems": 3,
       "maxItems": 3
     },
     "roughness": {
       "type": "number",
-      "minimum": 0.0,
-      "maximum": 1.0
+      "minimum": 0,
+      "maximum": 1
     },
     "metallic": {
       "type": "number",
-      "minimum": 0.0,
-      "maximum": 1.0
+      "minimum": 0,
+      "maximum": 1
     },
     "ior": {
       "type": "number"
-    },
-    "transmission": {
-      "type": "number",
-      "minimum": 0.0,
-      "maximum": 1.0
     },
     "worldUV": {
       "type": "boolean"
     },
     "uvScale": {
       "type": "array",
+      "items": {
+        "type": "number"
+      },
       "minItems": 2,
       "maxItems": 2
     },
-    "albedoTexture": {
-      "type": "string"
+    "surfaceType": {
+      "type": "string",
+      "enum": [
+        "concrete",
+        "metal",
+        "wood",
+        "water",
+        "glass"
+      ]
     },
-    "normalTexture": {
-      "type": "string"
-    },
-    "roughnessTexture": {
-      "type": "string"
+    "acoustic": {
+      "type": "object",
+      "description": "CPU-only acoustic properties for Steam Audio (never packed into 80B GpuMaterial)",
+      "properties": {
+        "absorption": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "transmission": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
     }
   }
 }

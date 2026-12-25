@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-VERO Engine v0.6.0 — Release Packager
-Creates VeroEngine-0.6.0-win64.zip and VeroDemo-0.6.0.zip in /tmp/vero_release/.
+VERO Engine v0.6.1 — Release Packager
+Creates VeroEngine-0.6.1-win64.zip and VeroDemo-0.6.1.zip in /tmp/vero_release/.
 """
 
 import glob
 import os
 import zipfile
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_OUT = os.environ.get("VERO_BUILD_OUT", "/tmp/vero_build/out")
 SL_BINS = os.environ.get("VERO_SL_BINS", "/tmp/vero_sl_bins")
@@ -95,3 +95,11 @@ def build_demo_zip():
 if __name__ == "__main__":
     build_engine_zip()
     build_demo_zip()
+
+# Also copy standalone VeroLauncher-0.6.1-win64.exe for VeroUpdater.exe & direct launcher downloads
+import shutil as _sh
+_launcher_src = os.path.join(BUILD_OUT, "VeroLauncher.exe")
+_launcher_dst = os.path.join("/tmp/vero_release", "VeroLauncher-0.6.1-win64.exe")
+if os.path.exists(_launcher_src):
+    _sh.copy2(_launcher_src, _launcher_dst)
+    print(f"Packaged standalone {_launcher_dst} ({os.path.getsize(_launcher_dst)/1024:.1f} KB)")

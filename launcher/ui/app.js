@@ -1,5 +1,5 @@
 let state = {
-  launcherVersion: "0.6.0",
+  launcherVersion: "0.6.1",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   projects: [],
@@ -87,7 +87,7 @@ function renderProjects() {
           <div class="project-title">${escapeHtml(p.name)}</div>
           <div class="project-path">${escapeHtml(p.folder || p.path)}</div>
         </div>
-        <span class="mono-meta">v${escapeHtml(p.engineVersion || "0.6.0")}</span>
+        <span class="mono-meta">v${escapeHtml(p.engineVersion || "0.6.1")}</span>
       </div>
       <p class="muted">${escapeHtml(p.description || "VERO Engine project")}</p>
       <div class="project-actions">
@@ -300,7 +300,7 @@ async function initApp() {
 
 window.addEventListener("DOMContentLoaded", initApp);
 
-// ---- VERO Hub v0.6.0: Downloadable Templates & Unity Hub / UE5 Actions ----
+// ---- VERO Hub v0.6.1: Downloadable Templates & Unity Hub / UE5 Actions ----
 async function veroRpc(method, params) {
   if (typeof apiCall === 'function') return await apiCall(method, params || {});
   return { ok: false };

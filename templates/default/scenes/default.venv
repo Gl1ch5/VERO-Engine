@@ -1,22 +1,16 @@
 {
-  "format": "vero.venv",
-  "version": "0.6.0",
+  "format": "vero-venv",
+  "version": "0.6.1",
   "skyMode": "procedural",
-  "sunElevation": 42.0,
-  "sunAzimuth": 135.0,
-  "sunIntensity": 5.2,
-  "sunColor": [
-    1.0,
-    0.96,
-    0.89
-  ],
-  "turbidity": 2.4,
-  "groundAlbedo": [
-    0.16,
-    0.17,
-    0.19
-  ],
-  "toneMap": "AgX",
-  "exposure": 1.0,
-  "fogDensity": 0.0
+  "sunElevation": 36.0,
+  "sunAzimuth": 132.0,
+  "sunIntensity": 3.4,
+  "sunColor": [1.0, 0.96, 0.89],
+  "turbidity": 3.2,
+  "groundAlbedo": [0.16, 0.17, 0.19],
+  "rainIntensity": 0.45,
+  "wetness": 0.65,
+  "autoWetness": true,
+  "windDirection": [0.8, 0.0, 0.6],
+  "windStrength": 3.2
 }

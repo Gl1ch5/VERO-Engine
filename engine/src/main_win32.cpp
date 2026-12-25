@@ -30,6 +30,15 @@
 #include "audio.hpp"
 #include "module.hpp"
 #include "../modules/vehicle_arcade/vehicle_arcade_module.hpp"
+#include "../modules/fluid_sim/fluid_sim_module.hpp"
+#include "../modules/steam_audio/steam_audio_module.hpp"
+#include "../modules/weather/weather_module.hpp"
+#include "../modules/physics_grabber/physics_grabber_module.hpp"
+#include "physics/xpbd_cloth.hpp"
+#include "sequencer.hpp"
+#include "save_system.hpp"
+#include "export_build.hpp"
+#include "vero_studio_ui.hpp"
 #include "../third_party/imguizmo/ImGuizmo.h" 
 #include <filesystem>
 
@@ -63,6 +72,17 @@ static vero::InputSystem g_inputSys;
 static vero::AudioSystem g_audioSys;
 static vero::ModuleRegistry g_modules;
 static vero::VehicleArcadeModule* g_vehicleMod = nullptr;
+static vero::FluidSimModule* g_fluidMod = nullptr;
+static vero::SteamAudioModule* g_steamAudioMod = nullptr;
+static vero::WeatherModule* g_weatherMod = nullptr;
+static vero::PhysicsGrabberModule* g_grabberMod = nullptr;
+static vero::XpbdClothSolver g_clothSolver;
+static vero::CameraSequencer g_sequencer;
+static vero::SaveSystem g_saveSys;
+static vero::StudioState g_studioState;
+static bool g_cliPlayMode = false;
+static vero::ECSWorld* g_ecsPtr = nullptr;
+static vero::ProjectSystem* g_projPtr = nullptr;
 static bool g_requestSaveScene = false;
 static bool g_requestUndo = false;
 static bool g_requestRedo = false;
@@ -265,10 +285,15 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    if (!g_cliPlayMode && g_ecsPtr && g_projPtr) {
+        g_studioState.fps = smoothFps;
+        g_studioState.gpuMs = smoothMs;
+        vero::VeroStudioUI::renderFrame(g_studioState, *g_ecsPtr, scene, *g_projPtr, g_undoStack, g_sequencer, ImGui::GetTime());
+    }
 
     ImGui::SetNextWindowPos(ImVec2(18, 18), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(410, 640), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("VERO Engine v0.6.0 — Studio Inspector [F11]", &g_imguiOpen)) {
+    if (ImGui::Begin("VERO Engine v0.6.1 — Studio Inspector [F11]", &g_imguiOpen)) {
         // Editor Toolbar: Play / Pause / Stop / Save / Undo / Redo / Gizmo
         if (ImGui::Button(g_playState == PlayState::Playing ? "Playing" : "Play")) g_requestPlay = true;
         ImGui::SameLine();
@@ -619,7 +644,9 @@ int main(int argc, char** argv) {
         else if (a == "--smoke-test-headless") cliSmokeTestHeadless = true;
         else if (a == "--benchmark") cliBenchmark = true;
     }
-    if (cliPlay) g_playState = PlayState::Playing;
+    g_cliPlayMode = cliPlay;
+    if (cliPlay) { g_playState = PlayState::Playing; g_imguiOpen = false; }
+    else { g_imguiOpen = true; }
     char exePathBuf[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, exePathBuf, MAX_PATH);
     std::filesystem::path exeDir = std::filesystem::path(exePathBuf).parent_path();
@@ -663,7 +690,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.0 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.1 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -690,7 +717,7 @@ int main(int argc, char** argv) {
             std::cerr << "[VERO] Warning: Failed to load " << scenePath << ": " << err << "\n";
         }
     } else {
-        // BUG-011: Clean v0.6.0 project/template fallback (no missing white_hall_skylights.aether.json)
+        // BUG-011: Clean v0.6.1 project/template fallback (no missing white_hall_skylights.aether.json)
         std::vector<std::string> candidates = {
             (exeDir / "project.vero").string(),
             (exeDir / "templates" / "first_person" / "project.vero").string(),
@@ -781,7 +808,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(initW, initH, shaderDir, hInst, hwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.0", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.1", MB_ICONERROR);
         return 1;
     }
 
@@ -923,7 +950,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.0 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.1 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -1301,7 +1328,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[size_t(sorted.size() * 0.99f)];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.0\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.1\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS)", avgMs > 0.0f ? 1000.0f / avgMs : 0.0f);
@@ -1397,7 +1424,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.0 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.1 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

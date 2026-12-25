@@ -1,0 +1,6 @@
+{
+  "name": "physics_grabber",
+  "version": "0.6.1",
+  "description": "Half-Life 2 style Physics Grabber: raycast pick RigidBody, spring-damped hold in front of camera, rotate, and impulse throw with QuickJS-ng bindings.",
+  "components": ["PhysicsGrabber"]
+}

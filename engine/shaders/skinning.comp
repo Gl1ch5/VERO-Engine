@@ -1,0 +1,61 @@
+#version 460
+// VERO Engine v0.6.1 — GPU Compute Linear Blend Skinning + Previous-Frame Motion Vector Positions
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+struct SkinnedInputVertex {
+    vec4 pos;       // xyz = bind-pose position, w = 1.0
+    vec4 normal;    // xyz = bind-pose normal, w = 0.0
+    uvec4 joints;   // 4 joint indices (JOINTS_0)
+    vec4 weights;   // 4 bone weights (WEIGHTS_0)
+};
+
+struct DeformedVertex {
+    vec4 pos;       // xyz = current deformed position (for BLAS refit)
+    vec4 normal;    // xyz = current deformed normal
+    vec4 prevPos;   // xyz = previous-frame deformed position (for gbuffer.comp Object Motion Vectors)
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer InputVerts {
+    SkinnedInputVertex verts[];
+} uIn;
+
+layout(std430, set = 0, binding = 1) readonly buffer JointMatrices {
+    mat4 mats[];
+} uJoints;
+
+layout(std430, set = 0, binding = 2) buffer OutputVerts {
+    DeformedVertex verts[];
+} uOut;
+
+layout(push_constant) uniform SkinningPC {
+    uint vertexCount;
+    uint jointOffset;
+    uint jointCount;
+    uint firstFrame;
+} pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= pc.vertexCount) return;
+
+    SkinnedInputVertex v = uIn.verts[idx];
+    vec4 w = v.weights;
+    float wSum = w.x + w.y + w.z + w.w;
+    if (wSum > 1e-5) w /= wSum;
+    else w = vec4(1.0, 0.0, 0.0, 0.0);
+
+    uvec4 j = min(v.joints, uvec4(max(pc.jointCount, 1u) - 1u)) + uvec4(pc.jointOffset);
+    mat4 skinMat =
+        uJoints.mats[j.x] * w.x +
+        uJoints.mats[j.y] * w.y +
+        uJoints.mats[j.z] * w.z +
+        uJoints.mats[j.w] * w.w;
+
+    vec3 newPos = (skinMat * vec4(v.pos.xyz, 1.0)).xyz;
+    vec3 newNrm = normalize(mat3(skinMat) * v.normal.xyz);
+
+    vec4 prevPos = (pc.firstFrame != 0u) ? vec4(newPos, 1.0) : uOut.verts[idx].pos;
+    uOut.verts[idx].pos = vec4(newPos, 1.0);
+    uOut.verts[idx].normal = vec4(newNrm, 0.0);
+    uOut.verts[idx].prevPos = prevPos;
+}

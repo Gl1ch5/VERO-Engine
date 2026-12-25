@@ -1,0 +1,82 @@
+#version 460
+// VERO Engine v0.6.1 — Fluid Simulation: Gradient Subtract + Vorticity Confinement + DLSS RR ReactiveMask
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D uFluidIn;
+layout(set = 0, binding = 1, r16f) uniform readonly image2D uPressure;
+layout(set = 0, binding = 2, r16f) uniform readonly image2D uObstacleMask;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D uFluidOut;
+layout(set = 0, binding = 4, r16f) uniform writeonly image2D uReactiveMask;
+
+layout(push_constant) uniform FluidGradPC {
+    float dt;
+    float vorticityStrength;
+    float waveSpeed;
+    float reactiveGain;
+} pc;
+
+float computeCurl(ivec2 p, ivec2 dim) {
+    vec2 vL = imageLoad(uFluidIn, clamp(p - ivec2(1, 0), ivec2(0), dim - 1)).xy;
+    vec2 vR = imageLoad(uFluidIn, clamp(p + ivec2(1, 0), ivec2(0), dim - 1)).xy;
+    vec2 vB = imageLoad(uFluidIn, clamp(p - ivec2(0, 1), ivec2(0), dim - 1)).xy;
+    vec2 vT = imageLoad(uFluidIn, clamp(p + ivec2(0, 1), ivec2(0), dim - 1)).xy;
+    return 0.5 * ((vR.y - vL.y) - (vT.x - vB.x));
+}
+
+void main() {
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dim = imageSize(uFluidOut);
+    if (gid.x >= dim.x || gid.y >= dim.y) return;
+
+    if (imageLoad(uObstacleMask, gid).r > 0.5) {
+        imageStore(uFluidOut, gid, vec4(0.0));
+        imageStore(uReactiveMask, gid, vec4(0.0));
+        return;
+    }
+
+    ivec2 pL = clamp(gid - ivec2(1, 0), ivec2(0), dim - 1);
+    ivec2 pR = clamp(gid + ivec2(1, 0), ivec2(0), dim - 1);
+    ivec2 pB = clamp(gid - ivec2(0, 1), ivec2(0), dim - 1);
+    ivec2 pT = clamp(gid + ivec2(0, 1), ivec2(0), dim - 1);
+
+    float pC = imageLoad(uPressure, gid).r;
+    float L = (imageLoad(uObstacleMask, pL).r > 0.5) ? pC : imageLoad(uPressure, pL).r;
+    float R = (imageLoad(uObstacleMask, pR).r > 0.5) ? pC : imageLoad(uPressure, pR).r;
+    float B = (imageLoad(uObstacleMask, pB).r > 0.5) ? pC : imageLoad(uPressure, pB).r;
+    float T = (imageLoad(uObstacleMask, pT).r > 0.5) ? pC : imageLoad(uPressure, pT).r;
+
+    vec4 state = imageLoad(uFluidIn, gid);
+    // 1. Pressure gradient subtraction (projection)
+    state.xy -= 0.5 * vec2(R - L, T - B);
+
+    // 2. Vorticity confinement for lively eddies & swirls
+    float cL = abs(computeCurl(pL, dim));
+    float cR = abs(computeCurl(pR, dim));
+    float cB = abs(computeCurl(pB, dim));
+    float cT = abs(computeCurl(pT, dim));
+    float cC = computeCurl(gid, dim);
+    vec2 eta = 0.5 * vec2(cR - cL, cT - cB);
+    float etaLen = length(eta) + 1e-5;
+    vec2 N = eta / etaLen;
+    vec2 vortForce = pc.vorticityStrength * vec2(N.y * cC, -N.x * cC);
+    state.xy += vortForce * pc.dt;
+
+    // 3. Shallow-water height propagation
+    float hL = imageLoad(uFluidIn, pL).z;
+    float hR = imageLoad(uFluidIn, pR).z;
+    float hB = imageLoad(uFluidIn, pB).z;
+    float hT = imageLoad(uFluidIn, pT).z;
+    float lapH = (hL + hR + hB + hT) * 0.25 - state.z;
+    state.z = clamp(state.z + lapH * pc.waveSpeed * pc.dt - 0.15 * (R - L + T - B) * pc.dt, -2.0, 2.0);
+
+    // 4. Foam boost in high-vorticity / high-velocity splash zones
+    float speed = length(state.xy);
+    float splash = clamp((speed * 0.25 + abs(cC) * 0.35 + max(0.0, state.z) * 0.4), 0.0, 1.0);
+    state.w = clamp(max(state.w, splash * 0.85), 0.0, 1.0);
+
+    // 5. DLSS RR ReactiveMask weight (prevents ghosting on splashes & foam)
+    float reactive = clamp((state.w * 0.8 + speed * 0.35) * pc.reactiveGain, 0.0, 1.0);
+
+    imageStore(uFluidOut, gid, state);
+    imageStore(uReactiveMask, gid, vec4(reactive, 0.0, 0.0, 0.0));
+}

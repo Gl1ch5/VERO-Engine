@@ -25,6 +25,9 @@ struct RopeInstance {
     std::vector<RopeParticle> particles;
     float segLen = 0.25f;
     float radius = 0.035f;
+    float breakTension = 0.0f;
+    std::vector<bool> brokenSegments;
+    uint32_t tornSegmentCount = 0;
     RopeCylinderMesh mesh;
 };
 
@@ -46,6 +49,8 @@ public:
         ri.segLen = std::max(0.05f, e.rope.totalLength / float(n - 1));
         ri.radius = std::max(0.01f, e.rope.radius);
         ri.particles.resize(n);
+        ri.breakTension = e.rope.breakTension;
+        ri.brokenSegments.assign(size_t(n - 1), false);
         Vec3 start = e.transform.position;
         Vec3 end = start + e.rope.endOffset;
         for (int i = 0; i < n; ++i) {

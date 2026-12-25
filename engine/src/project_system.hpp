@@ -47,6 +47,10 @@ struct VMatAsset {
     bool worldUV = false;
     float uvScaleX = 1.0f;
     float uvScaleY = 1.0f;
+    // CPU-only acoustic & physics surface metadata (NEVER packed into 80B GpuMaterial)
+    float acousticAbsorption[3] = {0.10f, 0.20f, 0.40f};
+    float acousticTransmission = 0.05f;
+    std::string surfaceType = "concrete";
 };
 
 class ProjectSystem {

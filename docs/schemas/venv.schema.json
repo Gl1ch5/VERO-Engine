@@ -1,15 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VERO Environment (.venv)",
+  "title": "VERO Environment (.venv) v0.6.1",
   "type": "object",
   "properties": {
-    "format": {
-      "const": "vero.venv"
-    },
-    "version": {
-      "type": "string"
-    },
     "skyMode": {
+      "type": "string",
       "enum": [
         "procedural",
         "hdri"
@@ -26,6 +21,9 @@
     },
     "sunColor": {
       "type": "array",
+      "items": {
+        "type": "number"
+      },
       "minItems": 3,
       "maxItems": 3
     },
@@ -34,11 +32,36 @@
     },
     "groundAlbedo": {
       "type": "array",
+      "items": {
+        "type": "number"
+      },
       "minItems": 3,
       "maxItems": 3
     },
-    "hdriPath": {
-      "type": "string"
+    "rainIntensity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "wetness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "autoWetness": {
+      "type": "boolean"
+    },
+    "windDirection": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "windStrength": {
+      "type": "number",
+      "minimum": 0
     }
   }
 }

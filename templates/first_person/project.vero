@@ -3,7 +3,7 @@
   "name": "First-Person Arena",
   "description": "Unreal-style VERO Grid arena with Jolt physics cubes, XPBD rope, trigger zone and QuickJS FPS controller",
   "icon": "icon.png",
-  "engine_version": "0.6.0",
+  "engine_version": "0.6.1",
   "main_scene": "scenes/main.vscene",
   "render": {
     "spp": 1,

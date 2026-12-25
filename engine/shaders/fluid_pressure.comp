@@ -1,0 +1,34 @@
+#version 460
+// VERO Engine v0.6.1 — Fluid Simulation: Jacobi Pressure Solver (12-20 iterations)
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, r16f) uniform readonly image2D uPressurePrev;
+layout(set = 0, binding = 1, r16f) uniform readonly image2D uDivergence;
+layout(set = 0, binding = 2, r16f) uniform readonly image2D uObstacleMask;
+layout(set = 0, binding = 3, r16f) uniform writeonly image2D uPressureNext;
+
+void main() {
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dim = imageSize(uPressureNext);
+    if (gid.x >= dim.x || gid.y >= dim.y) return;
+
+    if (imageLoad(uObstacleMask, gid).r > 0.5) {
+        imageStore(uPressureNext, gid, vec4(0.0));
+        return;
+    }
+
+    ivec2 pL = clamp(gid - ivec2(1, 0), ivec2(0), dim - 1);
+    ivec2 pR = clamp(gid + ivec2(1, 0), ivec2(0), dim - 1);
+    ivec2 pB = clamp(gid - ivec2(0, 1), ivec2(0), dim - 1);
+    ivec2 pT = clamp(gid + ivec2(0, 1), ivec2(0), dim - 1);
+
+    float pC = imageLoad(uPressurePrev, gid).r;
+    float L = (imageLoad(uObstacleMask, pL).r > 0.5) ? pC : imageLoad(uPressurePrev, pL).r;
+    float R = (imageLoad(uObstacleMask, pR).r > 0.5) ? pC : imageLoad(uPressurePrev, pR).r;
+    float B = (imageLoad(uObstacleMask, pB).r > 0.5) ? pC : imageLoad(uPressurePrev, pB).r;
+    float T = (imageLoad(uObstacleMask, pT).r > 0.5) ? pC : imageLoad(uPressurePrev, pT).r;
+
+    float div = imageLoad(uDivergence, gid).r;
+    float nextP = (L + R + B + T - div) * 0.25;
+    imageStore(uPressureNext, gid, vec4(nextP, 0.0, 0.0, 0.0));
+}

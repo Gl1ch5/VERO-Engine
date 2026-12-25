@@ -110,6 +110,11 @@ struct EnvironmentDef {
     ProceduralSkySettings sky;
     PhysicalCameraSettings physCam;
     PostProcessToggles postToggles;
+    float rainIntensity = 0.0f;
+    float wetness = 0.0f;
+    bool  autoWetness = true;
+    Vec3  windDirection{0.7f, 0.0f, 0.7f};
+    float windStrength = 1.5f;
 };
 
 inline Vec3 jsonToVec3(const Json& j, Vec3 def) {

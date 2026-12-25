@@ -2,6 +2,11 @@
 #include "ecs.hpp"
 #include "logger.hpp"
 #include "audio.hpp"
+#include "save_system.hpp"
+#include "sequencer.hpp"
+#include "../modules/physics_grabber/physics_grabber_module.hpp"
+#include "../modules/fluid_sim/fluid_sim_module.hpp"
+#include "../modules/weather/weather_module.hpp"
 #include "input_system.hpp"
 #include "debug_draw.hpp"
 #include "physics/physics_world.hpp"
@@ -39,6 +44,13 @@ public:
     uint32_t reloadCount = 0;
     uint32_t errorCount = 0;
     AudioSystem* audio = nullptr;
+    SaveSystem* saveSystem = nullptr;
+    CameraSequencer* sequencer = nullptr;
+    PhysicsGrabberModule* grabber = nullptr;
+    FluidSimModule* fluidSim = nullptr;
+    WeatherModule* weather = nullptr;
+    Vec3 cameraPos{0.0f, 1.7f, 0.0f};
+    Vec3 cameraForward{0.0f, 0.0f, -1.0f};
     InputSystem* input = nullptr;
     DebugDraw* debugDraw = nullptr;
     float timeDt = 1.0f / 60.0f;
@@ -404,7 +416,40 @@ public:
             JS_SetPropertyStr(ctx, vehObj, "setInput", JS_NewCFunction(ctx, js_vehicle_set_input, "setInput", 4));
             JS_SetPropertyStr(ctx, vehObj, "getSpeed", JS_NewCFunction(ctx, js_vehicle_get_speed, "getSpeed", 1));
             JS_SetPropertyStr(ctx, global, "Vehicle", vehObj);
+
+        JSValue grabObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, grabObj, "tryGrab", JS_NewCFunction(ctx, js_grabber_tryGrab, "tryGrab", 0));
+        JS_SetPropertyStr(ctx, grabObj, "release", JS_NewCFunction(ctx, js_grabber_release, "release", 0));
+        JS_SetPropertyStr(ctx, grabObj, "throw",   JS_NewCFunction(ctx, js_grabber_throw, "throw", 1));
+        JS_SetPropertyStr(ctx, global, "Grabber", grabObj);
+
+        JSValue animObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, animObj, "play", JS_NewCFunction(ctx, js_animator_play, "play", 3));
+        JS_SetPropertyStr(ctx, animObj, "stop", JS_NewCFunction(ctx, js_animator_stop, "stop", 1));
+        JS_SetPropertyStr(ctx, global, "Animator", animObj);
+
+        JSValue seqObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, seqObj, "play", JS_NewCFunction(ctx, js_sequencer_play, "play", 1));
+        JS_SetPropertyStr(ctx, seqObj, "stop", JS_NewCFunction(ctx, js_sequencer_stop, "stop", 0));
+        JS_SetPropertyStr(ctx, global, "Sequencer", seqObj);
+
+        JSValue saveObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, saveObj, "write",  JS_NewCFunction(ctx, js_save_write, "write", 2));
+        JS_SetPropertyStr(ctx, saveObj, "read",   JS_NewCFunction(ctx, js_save_read, "read", 1));
+        JS_SetPropertyStr(ctx, saveObj, "exists", JS_NewCFunction(ctx, js_save_exists, "exists", 1));
+        JS_SetPropertyStr(ctx, saveObj, "delete", JS_NewCFunction(ctx, js_save_delete, "delete", 1));
+        JS_SetPropertyStr(ctx, global, "Save", saveObj);
+
+        JSValue fluidObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, fluidObj, "addImpulse", JS_NewCFunction(ctx, js_fluid_addImpulse, "addImpulse", 5));
+        JS_SetPropertyStr(ctx, global, "Fluid", fluidObj);
+
+        JSValue weatherObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, weatherObj, "setRain", JS_NewCFunction(ctx, js_weather_setRain, "setRain", 1));
+        JS_SetPropertyStr(ctx, global, "Weather", weatherObj);
+
         }
+
 
         JS_FreeValue(ctx, global);
     }
@@ -424,6 +469,126 @@ public:
         if (msg) JS_FreeCString(ctx, msg);
         JS_FreeValue(ctx, stackVal);
         JS_FreeValue(ctx, ex);
+    }
+
+
+    static JSValue js_grabber_tryGrab(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->grabber) return JS_NewBool(ctx, 0);
+        return JS_NewBool(ctx, self->grabber->tryGrab(self->cameraPos, self->cameraForward) ? 1 : 0);
+    }
+    static JSValue js_grabber_release(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (self && self->grabber) self->grabber->release();
+        return JS_UNDEFINED;
+    }
+    static JSValue js_grabber_throw(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->grabber) return JS_NewBool(ctx, 0);
+        double imp = -1.0;
+        if (argc >= 1) JS_ToFloat64(ctx, &imp, argv[0]);
+        return JS_NewBool(ctx, self->grabber->throwObject(self->cameraForward, float(imp)) ? 1 : 0);
+    }
+    static JSValue js_animator_play(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->ecs || argc < 2) return JS_UNDEFINED;
+        uint32_t eid = 0; JS_ToUint32(ctx, &eid, argv[0]);
+        const char* clip = JS_ToCString(ctx, argv[1]);
+        double fade = 0.25;
+        if (argc >= 3) JS_ToFloat64(ctx, &fade, argv[2]);
+        if (auto* e = self->ecs->findById(eid)) {
+            e->animator.enabled = true;
+            e->animator.prevClip = e->animator.clip;
+            e->animator.clip = clip ? clip : "";
+            e->animator.crossfadeTime = float(std::max(0.0, fade));
+            e->animator.crossfadeProgress = (fade > 0.001) ? 0.0f : 1.0f;
+            e->animator.playing = true;
+            e->animator.currentTime = 0.0f;
+        }
+        if (clip) JS_FreeCString(ctx, clip);
+        return JS_UNDEFINED;
+    }
+    static JSValue js_animator_stop(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->ecs || argc < 1) return JS_UNDEFINED;
+        uint32_t eid = 0; JS_ToUint32(ctx, &eid, argv[0]);
+        if (auto* e = self->ecs->findById(eid)) e->animator.playing = false;
+        return JS_UNDEFINED;
+    }
+    static JSValue js_sequencer_play(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->sequencer) return JS_NewBool(ctx, 0);
+        if (argc >= 1 && JS_IsString(argv[0])) {
+            const char* p = JS_ToCString(ctx, argv[0]);
+            if (p && *p) self->sequencer->loadFromFile(p);
+            if (p) JS_FreeCString(ctx, p);
+        }
+        self->sequencer->currentTime = 0.0f;
+        self->sequencer->playing = true;
+        return JS_NewBool(ctx, 1);
+    }
+    static JSValue js_sequencer_stop(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (self && self->sequencer) self->sequencer->playing = false;
+        return JS_UNDEFINED;
+    }
+    static JSValue js_save_write(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->saveSystem || argc < 2) return JS_NewBool(ctx, 0);
+        const char* slot = JS_ToCString(ctx, argv[0]);
+        JSValue strVal = JS_JSONStringify(ctx, argv[1], JS_UNDEFINED, JS_UNDEFINED);
+        const char* data = JS_ToCString(ctx, strVal);
+        bool ok = (slot && data) ? self->saveSystem->write(slot, data) : false;
+        if (slot) JS_FreeCString(ctx, slot);
+        if (data) JS_FreeCString(ctx, data);
+        JS_FreeValue(ctx, strVal);
+        return JS_NewBool(ctx, ok ? 1 : 0);
+    }
+    static JSValue js_save_read(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->saveSystem || argc < 1) return JS_NULL;
+        const char* slot = JS_ToCString(ctx, argv[0]);
+        bool ok = false;
+        std::string txt = slot ? self->saveSystem->read(slot, &ok) : "";
+        if (slot) JS_FreeCString(ctx, slot);
+        if (!ok || txt.empty()) return JS_NULL;
+        JSValue parsed = JS_ParseJSON(ctx, txt.c_str(), txt.size(), "<save>");
+        return JS_IsException(parsed) ? JS_NULL : parsed;
+    }
+    static JSValue js_save_exists(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->saveSystem || argc < 1) return JS_NewBool(ctx, 0);
+        const char* slot = JS_ToCString(ctx, argv[0]);
+        bool ex = slot ? self->saveSystem->exists(slot) : false;
+        if (slot) JS_FreeCString(ctx, slot);
+        return JS_NewBool(ctx, ex ? 1 : 0);
+    }
+    static JSValue js_save_delete(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->saveSystem || argc < 1) return JS_NewBool(ctx, 0);
+        const char* slot = JS_ToCString(ctx, argv[0]);
+        bool ok = slot ? self->saveSystem->remove(slot) : false;
+        if (slot) JS_FreeCString(ctx, slot);
+        return JS_NewBool(ctx, ok ? 1 : 0);
+    }
+    static JSValue js_fluid_addImpulse(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->fluidSim || argc < 5) return JS_UNDEFINED;
+        double x=0,y=0,z=0,r=0.5,s=0.5;
+        JS_ToFloat64(ctx, &x, argv[0]); JS_ToFloat64(ctx, &y, argv[1]); JS_ToFloat64(ctx, &z, argv[2]);
+        JS_ToFloat64(ctx, &r, argv[3]); JS_ToFloat64(ctx, &s, argv[4]);
+        FluidImpulseEvent imp{};
+        imp.worldPos = {float(x), float(y), float(z)};
+        imp.radius = float(r); imp.strength = float(s);
+        self->fluidSim->addWorldImpulse(imp);
+        return JS_UNDEFINED;
+    }
+    static JSValue js_weather_setRain(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = (JsScriptingEngine*)JS_GetContextOpaque(ctx);
+        if (!self || !self->weather || argc < 1) return JS_UNDEFINED;
+        double v = 0.0; JS_ToFloat64(ctx, &v, argv[0]);
+        self->weather->settings.rainIntensity = float(std::clamp(v, 0.0, 1.0));
+        return JS_UNDEFINED;
     }
 
     bool init(ECSWorld* world, PhysicsWorld* phys) {
@@ -468,6 +633,38 @@ public:
         JSValue uiObj = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, uiObj, "emit", JS_NewCFunction(ctx, js_ui_emit, "emit", 2));
         JS_SetPropertyStr(ctx, global, "UI", uiObj);
+
+        JSValue grabObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, grabObj, "tryGrab", JS_NewCFunction(ctx, js_grabber_tryGrab, "tryGrab", 0));
+        JS_SetPropertyStr(ctx, grabObj, "release", JS_NewCFunction(ctx, js_grabber_release, "release", 0));
+        JS_SetPropertyStr(ctx, grabObj, "throw",   JS_NewCFunction(ctx, js_grabber_throw, "throw", 1));
+        JS_SetPropertyStr(ctx, global, "Grabber", grabObj);
+
+        JSValue animObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, animObj, "play", JS_NewCFunction(ctx, js_animator_play, "play", 3));
+        JS_SetPropertyStr(ctx, animObj, "stop", JS_NewCFunction(ctx, js_animator_stop, "stop", 1));
+        JS_SetPropertyStr(ctx, global, "Animator", animObj);
+
+        JSValue seqObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, seqObj, "play", JS_NewCFunction(ctx, js_sequencer_play, "play", 1));
+        JS_SetPropertyStr(ctx, seqObj, "stop", JS_NewCFunction(ctx, js_sequencer_stop, "stop", 0));
+        JS_SetPropertyStr(ctx, global, "Sequencer", seqObj);
+
+        JSValue saveObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, saveObj, "write",  JS_NewCFunction(ctx, js_save_write, "write", 2));
+        JS_SetPropertyStr(ctx, saveObj, "read",   JS_NewCFunction(ctx, js_save_read, "read", 1));
+        JS_SetPropertyStr(ctx, saveObj, "exists", JS_NewCFunction(ctx, js_save_exists, "exists", 1));
+        JS_SetPropertyStr(ctx, saveObj, "delete", JS_NewCFunction(ctx, js_save_delete, "delete", 1));
+        JS_SetPropertyStr(ctx, global, "Save", saveObj);
+
+        JSValue fluidObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, fluidObj, "addImpulse", JS_NewCFunction(ctx, js_fluid_addImpulse, "addImpulse", 5));
+        JS_SetPropertyStr(ctx, global, "Fluid", fluidObj);
+
+        JSValue weatherObj = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, weatherObj, "setRain", JS_NewCFunction(ctx, js_weather_setRain, "setRain", 1));
+        JS_SetPropertyStr(ctx, global, "Weather", weatherObj);
+
 
         JS_FreeValue(ctx, global);
         std::cout << "[VERO JS] QuickJS-ng v0.8.0 scripting runtime initialized\n";

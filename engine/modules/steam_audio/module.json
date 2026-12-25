@@ -1,0 +1,6 @@
+{
+  "name": "steam_audio",
+  "version": "0.6.1",
+  "description": "Steam Audio (phonon.dll) dynamic C API bridge with HRTF, occlusion/transmission, path-traced reverb, CPU-only .vmat acoustic properties, and Jolt ImpactAudio with clean miniaudio fallback.",
+  "components": ["AcousticMaterial", "ImpactAudio"]
+}

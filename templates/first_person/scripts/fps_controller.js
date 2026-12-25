@@ -1,49 +1,38 @@
-// VERO Engine v0.6.0 — First-Person Controller (QuickJS-ng)
-let playerSpeed = 5.6;
-let sprintMult = 1.65;
-let jumpVelocity = 5.8;
-let gravity = -16.0;
-let velY = 0.0;
-let grounded = true;
-let crouchOffset = 0.0;
+// VERO Engine v0.6.1 — First Person Controller + Physics Grabber (E = Grab/Release, LMB = Throw)
+let holdingObject = false;
+let eWasDown = false;
+let lmbWasDown = false;
 
 function onStart(entityId) {
-    Log.info("[FPS] Controller initialized for entity " + entityId);
+    Log.info("FPS Controller v0.6.1 initialized on entity " + entityId);
 }
 
 function onUpdate(entityId, dt) {
-    let moveX = Input.getAxis("MoveLeft", "MoveRight");
-    let moveZ = Input.getAxis("MoveForward", "MoveBackward");
-    let sprinting = Input.isActionPressed("Sprint");
-    let crouching = Input.isActionPressed("Crouch");
-    let speed = playerSpeed * (sprinting ? sprintMult : (crouching ? 0.55 : 1.0));
-
-    let pos = Transform.getPosition(entityId);
-    if (!pos) return;
-
-    let nx = pos.x + moveX * speed * dt;
-    let nz = pos.z + moveZ * speed * dt;
-
-    if (grounded && Input.isActionJustPressed("Jump")) {
-        velY = jumpVelocity;
-        grounded = false;
+    const eDown = Input.isKeyDown("E");
+    if (eDown && !eWasDown) {
+        if (!holdingObject) {
+            holdingObject = Grabber.tryGrab();
+            if (holdingObject) Log.info("Grabbed dynamic RigidBody");
+        } else {
+            Grabber.release();
+            holdingObject = false;
+        }
     }
-    velY += gravity * dt;
-    let targetEyeY = crouching ? 1.15 : 1.75;
-    let ny = pos.y + velY * dt;
-    if (ny <= targetEyeY) {
-        ny = targetEyeY;
-        velY = 0.0;
-        grounded = true;
-    }
+    eWasDown = eDown;
 
-    Transform.setPosition(entityId, nx, ny, nz);
+    const lmbDown = Input.isKeyDown("LMB");
+    if (lmbDown && !lmbWasDown && holdingObject) {
+        Grabber.throw(15.0);
+        holdingObject = false;
+        Log.info("Threw object with impulse");
+    }
+    lmbWasDown = lmbDown;
 }
 
-function onTriggerEnter(triggerId, otherId) {
-    Log.info("[FPS] Entered trigger zone " + triggerId + " (other=" + otherId + ")");
+function onTriggerEnter(selfId, otherId) {
+    Log.info("Trigger entered by entity " + otherId);
 }
 
-function onTriggerExit(triggerId, otherId) {
-    Log.info("[FPS] Exited trigger zone " + triggerId + " (other=" + otherId + ")");
+function onTriggerExit(selfId, otherId) {
+    Log.info("Trigger exited by entity " + otherId);
 }

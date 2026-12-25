@@ -11,6 +11,7 @@
 
 namespace vero {
 
+using aether::Vec2;
 using aether::Vec3;
 using aether::Vec4;
 using aether::Mat4;
@@ -180,6 +181,7 @@ struct RopeXPBDComponent {
     float totalLength = 4.0f;
     float radius = 0.035f;
     float stiffness = 0.98f;
+    float breakTension = 0.0f; // 0 = unbreakable
     float bendStiffness = 0.25f;
     int substeps = 12; // 8..16 substeps per frame
     bool pinStart = true;
@@ -240,6 +242,49 @@ struct AudioSourceComponent {
     float maxDistance = 25.0f;
 };
 
+
+struct FluidVolumeComponent {
+    bool enabled = false;
+    Vec3 extents{8.0f, 1.5f, 8.0f};
+    int resolution = 256;
+    float viscosity = 0.08f;
+    float damping = 0.992f;
+    float vorticity = 1.8f;
+    Vec2 flowDir{0.35f, 0.0f};
+    Vec3 foamColor{0.94f, 0.97f, 1.0f};
+    Vec3 absorption{0.42f, 0.14f, 0.06f};
+};
+
+struct BuoyancyComponent {
+    bool enabled = false;
+    float buoyancyScale = 1.0f;
+    float linearDrag = 2.4f;
+    float angularDrag = 1.6f;
+    float flowDrag = 1.8f;
+};
+
+struct ClothXPBDComponent {
+    bool enabled = false;
+    int widthVerts = 12;
+    int heightVerts = 10;
+    float widthM = 2.4f;
+    float heightM = 1.8f;
+    bool pinTopEdge = true;
+    float breakTension = 0.0f;
+};
+
+struct AnimatorComponent {
+    bool enabled = false;
+    std::string clip;
+    float speed = 1.0f;
+    bool loop = true;
+    bool playing = true;
+    float currentTime = 0.0f;
+    float crossfadeTime = 0.25f;
+    std::string prevClip;
+    float crossfadeProgress = 1.0f;
+};
+
 struct Entity {
     uint32_t id = 0;
     std::string uid;      // Stable string ID for JSON/AI/prefab refs (e.g. "ent_crate_01")
@@ -261,6 +306,11 @@ struct Entity {
     DecalComponent           decal;
     ParticleEmitterComponent particleEmitter;
     AudioSourceComponent     audioSource;
+    FluidVolumeComponent     fluidVolume;
+    BuoyancyComponent        buoyancy;
+    ClothXPBDComponent       cloth;
+    AnimatorComponent        animator;
+    bool                     visible = true;
     std::map<std::string, aether::Json> customComponents;
 };
 

@@ -1018,4 +1018,33 @@ vec3 evalPBR(vec3 N, vec3 V, vec3 L, vec3 albedo, float metallic, float rough, v
     return (kD * albedo * INV_PI + spec) * radiance * NdotL;
 }
 
+
+// VERO Engine v0.6.1 — FluidVolume Heightfield + Beer-Lambert Absorption + Rain Wetness
+vec3 evalWaterBeerLambert(vec3 shallowCol, vec3 deepCol, vec3 absorption, float depth, float foam, vec3 foamColor) {
+    vec3 transmittance = exp(-max(absorption, vec3(0.01)) * max(depth, 0.0));
+    vec3 waterCol = mix(deepCol, shallowCol, transmittance);
+    return mix(waterCol, foamColor, clamp(foam, 0.0, 1.0));
+}
+
+vec3 evalWaterHeightfieldNormal(vec2 uv, vec2 flowVel, float time, float heightGradX, float heightGradZ) {
+    // 4-step micro-ripple flowmap perturbation combined with FluidVolume heightfield gradient
+    vec2 p1 = uv * 18.0 - flowVel * time * 1.4;
+    vec2 p2 = uv * 29.0 + flowVel.yx * time * 0.9;
+    float rX = (sin(p1.x + cos(p1.y)) * 0.035 + cos(p2.x - p2.y) * 0.02);
+    float rZ = (cos(p1.y + sin(p1.x)) * 0.035 + sin(p2.y + p2.x) * 0.02);
+    return normalize(vec3(-(heightGradX + rX), 1.0, -(heightGradZ + rZ)));
+}
+
+void applySurfaceWetness(vec3 worldPos, vec3 N, float wetness, inout vec3 albedo, inout float rough) {
+    if (wetness <= 0.001) return;
+    float upMask = smoothstep(0.15, 0.75, N.y);
+    if (upMask <= 0.001) return;
+    // Short upward roof-check ray (20m) to keep covered interiors dry
+    bool underRoof = traceShadow(worldPos + N * 0.04, vec3(0.0, 1.0, 0.0), 20.0);
+    if (underRoof) return;
+    float w = clamp(wetness * upMask, 0.0, 1.0);
+    albedo *= mix(1.0, 0.55, w);
+    rough = mix(rough, max(0.05, rough * 0.22), w);
+}
+
 #endif

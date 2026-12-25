@@ -1,30 +1,68 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VERO Scene (.vscene)",
+  "title": "VERO Scene (.vscene) v0.6.1",
   "type": "object",
-  "required": [
-    "entities"
-  ],
   "properties": {
     "format": {
-      "const": "vero.vscene"
-    },
-    "version": {
       "type": "string"
     },
-    "baseScene": {
+    "version": {
       "type": "string"
     },
     "env": {
       "type": "string"
     },
-    "scatter": {
-      "type": "string"
-    },
     "entities": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentUid": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "transform": {
+            "type": "object"
+          },
+          "meshRenderer": {
+            "type": "object"
+          },
+          "material": {
+            "type": "object"
+          },
+          "rigidBody": {
+            "type": "object"
+          },
+          "collider": {
+            "type": "object"
+          },
+          "rope": {
+            "type": "object"
+          },
+          "cloth": {
+            "type": "object"
+          },
+          "fluidVolume": {
+            "type": "object"
+          },
+          "buoyancy": {
+            "type": "object"
+          },
+          "animator": {
+            "type": "object"
+          },
+          "audioSource": {
+            "type": "object"
+          }
+        }
       }
     }
   }

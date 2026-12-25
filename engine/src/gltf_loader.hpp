@@ -22,12 +22,45 @@ struct alignas(16) RtMeshVertexAttr {
 };
 static_assert(sizeof(RtMeshVertexAttr) == 32, "RtMeshVertexAttr must be 32 bytes");
 
+
+struct SkinJoint {
+    std::string name;
+    int parentIndex = -1;
+    float inverseBindMatrix[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    Vec3 bindTranslation{0.0f, 0.0f, 0.0f};
+    Vec4 bindRotation{0.0f, 0.0f, 0.0f, 1.0f};
+    Vec3 bindScale{1.0f, 1.0f, 1.0f};
+};
+
+struct SkinData {
+    std::string name;
+    std::vector<SkinJoint> joints;
+    bool valid() const { return !joints.empty(); }
+};
+
+struct AnimSamplerTrack {
+    int jointIndex = -1;
+    std::string path; // "translation", "rotation", "scale"
+    std::vector<float> times;
+    std::vector<Vec4> values; // xyz for T/S, xyzw for R
+};
+
+struct AnimationClip {
+    std::string name;
+    float duration = 0.0f;
+    std::vector<AnimSamplerTrack> tracks;
+};
+
 struct LoadedGltfMesh {
     std::string path;
     std::vector<float> positions;       // 3 floats per vertex
     std::vector<uint32_t> indices;      // 3 uint32 per triangle
     std::vector<Vec4> triNormals;       // 3 Vec4 per triangle (legacy fast normal buffer)
     std::vector<RtMeshVertexAttr> triAttrs; // 3 RtMeshVertexAttr per triangle (normal+uv+tangent)
+    std::vector<uint32_t> joints0;          // 4 uint32 joint indices per vertex (JOINTS_0)
+    std::vector<float> weights0;            // 4 float bone weights per vertex (WEIGHTS_0)
+    SkinData skin;
+    std::vector<AnimationClip> animations;
     float alphaCutoff = 0.0f;           // > 0.0 enables alpha-test cutout in rayQueryProceedEXT
     std::string albedoTexUri;
     std::string normalTexUri;
@@ -52,7 +85,68 @@ public:
         res = cgltf_load_buffers(&options, data, filePath.c_str());
         if (res != cgltf_result_success) {
             std::cerr << "[VERO glTF] Failed to load buffers for: " << filePath << "\n";
-            cgltf_free(data);
+    
+        // Parse skins (inverseBindMatrices + joint hierarchy)
+        if (data->skins_count > 0) {
+            const cgltf_skin& sk = data->skins[0];
+            out.skin.name = sk.name ? sk.name : "Armature";
+            out.skin.joints.resize(sk.joints_count);
+            for (cgltf_size j = 0; j < sk.joints_count; ++j) {
+                const cgltf_node* jn = sk.joints[j];
+                auto& dst = out.skin.joints[j];
+                dst.name = (jn && jn->name) ? jn->name : ("joint_" + std::to_string(j));
+                if (jn && jn->has_translation) dst.bindTranslation = {jn->translation[0], jn->translation[1], jn->translation[2]};
+                if (jn && jn->has_rotation)    dst.bindRotation = {jn->rotation[0], jn->rotation[1], jn->rotation[2], jn->rotation[3]};
+                if (jn && jn->has_scale)       dst.bindScale = {jn->scale[0], jn->scale[1], jn->scale[2]};
+                if (sk.inverse_bind_matrices) {
+                    cgltf_accessor_read_float(sk.inverse_bind_matrices, j, dst.inverseBindMatrix, 16);
+                }
+                if (jn && jn->parent) {
+                    for (cgltf_size p = 0; p < sk.joints_count; ++p) {
+                        if (sk.joints[p] == jn->parent) { dst.parentIndex = int(p); break; }
+                    }
+                }
+            }
+        }
+        // Parse animation clips
+        for (cgltf_size a = 0; a < data->animations_count; ++a) {
+            const cgltf_animation& anim = data->animations[a];
+            AnimationClip clip{};
+            clip.name = anim.name ? anim.name : ("Clip_" + std::to_string(a));
+            for (cgltf_size c = 0; c < anim.channels_count; ++c) {
+                const cgltf_animation_channel& ch = anim.channels[c];
+                if (!ch.sampler || !ch.sampler->input || !ch.sampler->output || !ch.target_node) continue;
+                int jIdx = -1;
+                if (data->skins_count > 0) {
+                    for (cgltf_size j = 0; j < data->skins[0].joints_count; ++j) {
+                        if (data->skins[0].joints[j] == ch.target_node) { jIdx = int(j); break; }
+                    }
+                }
+                AnimSamplerTrack tr{};
+                tr.jointIndex = jIdx;
+                if (ch.target_path == cgltf_animation_path_type_translation) tr.path = "translation";
+                else if (ch.target_path == cgltf_animation_path_type_rotation) tr.path = "rotation";
+                else if (ch.target_path == cgltf_animation_path_type_scale) tr.path = "scale";
+                else continue;
+                cgltf_size kc = ch.sampler->input->count;
+                tr.times.resize(kc);
+                tr.values.resize(kc);
+                for (cgltf_size k = 0; k < kc; ++k) {
+                    cgltf_float t = 0.0f;
+                    cgltf_accessor_read_float(ch.sampler->input, k, &t, 1);
+                    tr.times[k] = float(t);
+                    clip.duration = std::max(clip.duration, float(t));
+                    cgltf_float v[4] = {0,0,0,1};
+                    cgltf_size comps = (tr.path == "rotation") ? 4 : 3;
+                    cgltf_accessor_read_float(ch.sampler->output, k, v, comps);
+                    tr.values[k] = {float(v[0]), float(v[1]), float(v[2]), float(v[3])};
+                }
+                clip.tracks.push_back(std::move(tr));
+            }
+            out.animations.push_back(std::move(clip));
+        }
+
+        cgltf_free(data);
             return false;
         }
 
@@ -70,6 +164,8 @@ public:
             const cgltf_accessor* nrmAcc = nullptr;
             const cgltf_accessor* tanAcc = nullptr;
             const cgltf_accessor* uvAcc  = nullptr;
+            const cgltf_accessor* jntAcc = nullptr;
+            const cgltf_accessor* wgtAcc = nullptr;
 
             for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
                 const auto& attr = prim.attributes[a];
@@ -77,6 +173,8 @@ public:
                 else if (attr.type == cgltf_attribute_type_normal) nrmAcc = attr.data;
                 else if (attr.type == cgltf_attribute_type_tangent) tanAcc = attr.data;
                 else if (attr.type == cgltf_attribute_type_texcoord && attr.index == 0) uvAcc = attr.data;
+                else if (attr.type == cgltf_attribute_type_joints && attr.index == 0) jntAcc = attr.data;
+                else if (attr.type == cgltf_attribute_type_weights && attr.index == 0) wgtAcc = attr.data;
             }
             if (!posAcc || posAcc->count == 0) return;
 

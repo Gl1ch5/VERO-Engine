@@ -1,0 +1,6 @@
+{
+  "name": "weather",
+  "version": "0.6.1",
+  "description": "Dynamic weather system (rainIntensity, auto/manual wetness, windDirection, windStrength), GPU rain billboards, roof-checked surface wetness, and FluidVolume raindrop ripples.",
+  "components": ["WeatherState"]
+}

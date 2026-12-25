@@ -1,0 +1,57 @@
+#version 460
+// VERO Engine v0.6.1 — Dynamic Weather: GPU Rain Billboard Particles
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+struct RainParticle {
+    vec4 posLife; // xyz = world pos, w = lifetime/phase
+    vec4 velSize; // xyz = velocity, w = streak length
+};
+
+layout(std430, set = 0, binding = 0) buffer RainBuffer {
+    RainParticle particles[];
+} uRain;
+
+layout(push_constant) uniform WeatherRainPC {
+    vec4 camPosTime;       // xyz = camera world pos, w = elapsed time
+    vec4 windDirStrength;  // xyz = normalized wind dir, w = wind strength
+    float dt;
+    float rainIntensity;
+    float boxExtent;
+    uint particleCount;
+} pc;
+
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= pc.particleCount) return;
+
+    RainParticle p = uRain.particles[idx];
+    vec3 wind = pc.windDirStrength.xyz * pc.windDirStrength.w;
+    vec3 vel = vec3(wind.x, -16.0 - 6.0 * pc.rainIntensity, wind.z);
+    p.posLife.xyz += vel * pc.dt;
+    p.velSize.xyz = vel;
+    p.velSize.w = mix(0.18, 0.45, pc.rainIntensity);
+
+    vec3 rel = p.posLife.xyz - pc.camPosTime.xyz;
+    float ext = max(pc.boxExtent, 12.0);
+    if (rel.y < -ext * 0.5 || abs(rel.x) > ext || abs(rel.z) > ext || p.posLife.w <= 0.0) {
+        float s = float(idx) * 1.37 + pc.camPosTime.w * 7.13;
+        vec3 off = vec3(
+            (hash11(s + 1.1) * 2.0 - 1.0) * ext,
+            ext * 0.5 + hash11(s + 2.3) * ext * 0.5,
+            (hash11(s + 3.7) * 2.0 - 1.0) * ext
+        );
+        p.posLife.xyz = pc.camPosTime.xyz + off;
+        p.posLife.w = 1.0 + hash11(s + 4.9);
+    } else {
+        p.posLife.w -= pc.dt * 0.5;
+    }
+
+    uRain.particles[idx] = p;
+}

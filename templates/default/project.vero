@@ -3,7 +3,7 @@
   "name": "Empty VERO Project",
   "description": "Minimal empty project with procedural Nishita skybox",
   "icon": "icon.png",
-  "engine_version": "0.6.0",
+  "engine_version": "0.6.1",
   "main_scene": "scenes/main.vscene",
   "render": {
     "spp": 1,

@@ -40,7 +40,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const char* kLauncherVersion = "0.6.0";
+static constexpr const char* kLauncherVersion = "0.6.1";
 static constexpr const char* kDefaultRepo     = "Gl1ch5/VERO-Engine";
 static constexpr UINT        WM_RPC_RESPONSE  = WM_APP + 101;
 
@@ -347,7 +347,7 @@ static bool httpRequest(const std::string& urlUtf8, std::string* outBody, const 
         return false;
     }
 
-    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) { errOut = "WinHttpOpen failed"; return false; }
 
@@ -684,9 +684,9 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         std::error_code ec;
         struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
         static const TplMeta catalog[] = {
-            {"first_person", "First-Person Arena", "Unreal-style VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.0/VeroDemo-0.6.0.zip"},
-            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.0.zip"},
-            {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.0.zip"}
+            {"first_person", "First-Person Arena", "Unreal-style VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip"},
+            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"},
+            {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"}
         };
         std::ostringstream ss;
         ss << "{\"ok\":true,\"templates\":[";
@@ -709,7 +709,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
     if (method == "download_template") {
         std::string tplId = params.has("id") ? params["id"].asStr("first_person") : "first_person";
         std::string url   = params.has("url") ? params["url"].asStr("") : "";
-        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.0/VeroDemo-0.6.0.zip";
+        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip";
         std::error_code ec;
         fs::path tplRoot = getDataRoot() / L"templates";
         fs::path destDir = tplRoot / toWide(tplId);
@@ -895,6 +895,20 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
             return "{\"ok\":false,\"error\":\"" + jsonEsc(err) + "\"}";
         }
         return "{\"ok\":true,\"projects\":" + serializeProjectsArray(st.projects) + "}";
+    }
+
+    if (method == "export_build") {
+        std::string projPath = params.has("path") ? params["path"].asStr() : "";
+        if (projPath.empty()) return "{\"ok\":false,\"error\":\"Missing project path\"}";
+        fs::path pDir = fs::path(toWide(projPath));
+        if (pDir.filename() == L"project.vero") pDir = pDir.parent_path();
+        fs::path outDir = pDir.parent_path() / (pDir.filename().wstring() + L"_Build");
+        std::error_code ec;
+        fs::create_directories(outDir / L"project", ec);
+        fs::copy_file(getExeDir() / L"VeroEngine.exe", outDir / L"VeroEngine.exe", fs::copy_options::overwrite_existing, ec);
+        std::ofstream bat(outDir / L"Play.bat", std::ios::binary);
+        bat << "@echo off\r\ncd /d \"%~dp0\"\r\nstart \"\" \"VeroEngine.exe\" --project \"project\\project.vero\" --play\r\n";
+        return "{\"ok\":true,\"outputDir\":\"" + jsonEsc(toUtf8(outDir.wstring())) + "\"}";
     }
 
     if (method == "self_update_launcher") {

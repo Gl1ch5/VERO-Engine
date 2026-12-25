@@ -1,3 +1,12 @@
+## [0.6.1] - 2026-12-25
+### Added
+- **VERO Studio Docking Editor (`engine/src/vero_studio_ui.hpp`)**: Full Dear ImGui `docking` workspace (Hierarchy, Viewport, Inspector, Content Browser, Console, Sequencer, Toolbar) styled with Obsidian Mono v2.3 (0% saturation, custom vector icons, zero emojis), debounced 150ms viewport resize, LMB picking, Local/World + Ctrl-snapping ImGuizmo, default editor launch without `--play` (`0.0 ms` overhead with `--play`).
+- **Fluid Simulation & Buoyancy (`engine/modules/fluid_sim/`)**: 4 Vulkan compute shaders (`fluid_advect.comp`, `fluid_divergence.comp`, `fluid_pressure.comp`, `fluid_gradient.comp`) with vorticity confinement, obstacle flow, Beer-Lambert absorption, DLSS RR `ReactiveMask`, and multi-point `BuoyancyComponent`.
+- **Steam Audio & ImpactAudio (`engine/modules/steam_audio/`)**: Dynamic `phonon.dll` C API loader with `miniaudio.h` fallback, HRTF, occlusion/transmission using CPU-only `.vmat` `acoustic` & `surfaceType` (keeping `GpuMaterial` at 80 B), and Jolt contact impact audio + water splash/turbulence.
+- **Dynamic Weather (`engine/modules/weather/`), XPBD Cloth (`xpbd_cloth.hpp`) & Physics Grabber (`engine/modules/physics_grabber/`)**: `weather_rain.comp`, roof-checked surface wetness, 2D XPBD cloth with wind & `breakTension` tearing for ropes/cloth, and Half-Life 2 style `Grabber` JS API wired into `templates/first_person`.
+- **Skeletal Animation (`skinning.comp` + `gltf_loader.hpp`)**: `JOINTS_0`/`WEIGHTS_0`, skins, animation clips, GPU compute skinning + previous-frame Object Motion Vectors + BLAS refit + `Animator` component & JS API.
+- **Camera Sequencer (`.vseq`), Save/Load (`save_system.hpp`) & Export Build (`export_build.hpp`)**: Catmull-Rom + quaternion `slerp` cutscene tracks, `%APPDATA%\VeroEngine\saves\<project>\` JSON slots, and standalone `--play` build exporter.
+
 # Changelog
 
 ## [0.6.0] - 2026-12-25

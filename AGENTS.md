@@ -1,4 +1,4 @@
-# AGENTS.md — VERO Engine v0.6.0 AI Agent Development Guide
+# AGENTS.md — VERO Engine v0.6.1 AI Agent Development Guide
 
 VERO Engine is a **Pure Hardware Path Tracing** C++20 game engine (`Vulkan 1.2+`, `VK_KHR_ray_query`, `NVIDIA Streamline SDK v2.14.16` DLSS Ray Reconstruction, `Jolt Physics`, `XPBD Ropes`, `QuickJS-ng`, `miniaudio`).
 
@@ -50,3 +50,14 @@ VeroEngine.exe --project templates/first_person/project.vero --smoke-test-headle
 # 4. Package release archives
 python3 package_release.py
 ```
+
+
+## v0.6.1 Modules & Studio Systems
+- **VERO Studio Editor (`engine/src/vero_studio_ui.hpp`)**: Full Dear ImGui Docking workspace styled in Obsidian Mono v2.3 (`#090909`..`#252525`, zero emojis, vector icons), opens by default without `--play` (`0.0 ms` overhead with `--play`).
+- **`engine/modules/fluid_sim/`**: 2D/2.5D GPU Navier-Stokes / Shallow Water compute shaders (`fluid_advect.comp`, `fluid_divergence.comp`, `fluid_pressure.comp`, `fluid_gradient.comp`), DLSS RR `ReactiveMask`, and multi-point `BuoyancyComponent`.
+- **`engine/modules/steam_audio/`**: Dynamic `phonon.dll` C API bridge with HRTF, occlusion/transmission (CPU-only `.vmat` `acoustic` & `surfaceType`), path-traced reverb, `ImpactAudio`, and clean `miniaudio.h` fallback.
+- **`engine/modules/weather/`**: Dynamic rain, auto-wetness with roof-occlusion raycheck, wind, `weather_rain.comp`, and `FluidVolume` raindrop ripples.
+- **`engine/modules/physics_grabber/`**: Half-Life 2 style spring-damped carry/rotate/throw (`Grabber.tryGrab`, `Grabber.release`, `Grabber.throw`).
+- **XPBD Cloth (`xpbd_cloth.hpp`) & Tearable Ropes**: 2D cloth grids + `breakTension` tearing.
+- **glTF Skeletal Animation (`skinning.comp`)**: `JOINTS_0`/`WEIGHTS_0`, skins, animation clips, GPU compute skinning + BLAS refit + previous-frame Object Motion Vectors + `Animator.play/stop`.
+- **Camera Sequencer (`.vseq`), Save/Load (`Save.*`), Export Build (`export_build.hpp`)**.

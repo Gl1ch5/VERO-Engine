@@ -1,0 +1,6 @@
+{
+  "name": "fluid_sim",
+  "version": "0.6.1",
+  "description": "2D/2.5D Navier-Stokes & Shallow Water GPU/CPU fluid simulation (FluidVolume) with obstacle flow, vorticity confinement, foam, DLSS RR ReactiveMask, and multi-point Jolt buoyancy (BuoyancyComponent).",
+  "components": ["FluidVolume", "BuoyancyComponent"]
+}
