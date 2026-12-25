@@ -43,7 +43,7 @@ Source: "..\..\build_launcher\VeroUpdater.exe"; DestDir: "{app}"; Flags: ignorev
 Source: "..\..\build_launcher\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\templates\default\*"; DestDir: "{app}\templates\default"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\templates\*"; DestDir: "{app}\templates"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\vero_logo.ico"
