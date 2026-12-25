@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "../../engine/src/json_lite.hpp"
+#include "embedded_ui.hpp"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -40,7 +41,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const char* kLauncherVersion = "0.6.1";
+static constexpr const char* kLauncherVersion = "0.6.2";
 static constexpr const char* kDefaultRepo     = "Gl1ch5/VERO-Engine";
 static constexpr UINT        WM_RPC_RESPONSE  = WM_APP + 101;
 
@@ -181,8 +182,24 @@ static fs::path getDocumentsDir() {
 static fs::path getDataRoot()      { return getLocalAppData() / L"VeroEngine"; }
 static fs::path getVersionsDir()   { return getDataRoot() / L"versions"; }
 static fs::path getUpdatesDir()    { return getDataRoot() / L"updates"; }
+static fs::path getWebRoot()       { return getDataRoot() / L"launcher_web"; }
 static fs::path getStateFile()     { return getDataRoot() / L"launcher_state.json"; }
 static fs::path getDefaultProjDir(){ return getDocumentsDir() / L"VeroProjects"; }
+
+static void writeBinaryFile(const fs::path& p, const unsigned char* data, size_t len) {
+    std::error_code ec;
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    if (f && data && len > 0) f.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(len));
+}
+
+static void syncEmbeddedUiToDisk() {
+    fs::path root = getWebRoot();
+    writeBinaryFile(root / L"ui" / L"index.html", vero_embedded::kIndexHtml, vero_embedded::kIndexHtmlSize);
+    writeBinaryFile(root / L"ui" / L"app.js",     vero_embedded::kAppJs,     vero_embedded::kAppJsSize);
+    writeBinaryFile(root / L"ui" / L"style.css",  vero_embedded::kStyleCss,  vero_embedded::kStyleCssSize);
+    writeBinaryFile(root / L"assets" / L"vero_logo.png", vero_embedded::kLogoPng, vero_embedded::kLogoPngSize);
+}
 
 // -----------------------------------------------------------------------------
 // Persistent Launcher State
@@ -198,7 +215,15 @@ struct ProjectEntry {
 
 struct LauncherState {
     std::string repo = kDefaultRepo;
+    std::string defaultEngineVersion;
+    std::string projectsDir;
+    std::string defaultLaunchMode = "studio";
+    std::string rtBackend = "auto";
+    std::string windowResolution = "default";
+    std::string onLaunchAction = "keep";
+    bool autoCheckUpdates = true;
     bool slVerbose = false;
+    std::string extraArgs;
     std::vector<ProjectEntry> projects;
     std::vector<std::string> customEnginePaths;
 };
@@ -210,7 +235,15 @@ static LauncherState loadState() {
     try {
         auto root = aether::Json::parse(raw);
         if (root.has("repo")) st.repo = root["repo"].asStr(kDefaultRepo);
+        if (root.has("defaultEngineVersion")) st.defaultEngineVersion = root["defaultEngineVersion"].asStr("");
+        if (root.has("projectsDir")) st.projectsDir = root["projectsDir"].asStr("");
+        if (root.has("defaultLaunchMode")) st.defaultLaunchMode = root["defaultLaunchMode"].asStr("studio");
+        if (root.has("rtBackend")) st.rtBackend = root["rtBackend"].asStr("auto");
+        if (root.has("windowResolution")) st.windowResolution = root["windowResolution"].asStr("default");
+        if (root.has("onLaunchAction")) st.onLaunchAction = root["onLaunchAction"].asStr("keep");
+        if (root.has("autoCheckUpdates")) st.autoCheckUpdates = root["autoCheckUpdates"].asBool(true);
         if (root.has("slVerbose")) st.slVerbose = root["slVerbose"].asBool(false);
+        if (root.has("extraArgs")) st.extraArgs = root["extraArgs"].asStr("");
         if (root.has("projects") && root["projects"].isArray()) {
             for (const auto& item : root["projects"].aval) {
                 ProjectEntry p;
@@ -237,7 +270,15 @@ static void saveState(const LauncherState& st) {
     std::ostringstream ss;
     ss << "{\n";
     ss << "  \"repo\": \"" << jsonEsc(st.repo) << "\",\n";
+    ss << "  \"defaultEngineVersion\": \"" << jsonEsc(st.defaultEngineVersion) << "\",\n";
+    ss << "  \"projectsDir\": \"" << jsonEsc(st.projectsDir) << "\",\n";
+    ss << "  \"defaultLaunchMode\": \"" << jsonEsc(st.defaultLaunchMode) << "\",\n";
+    ss << "  \"rtBackend\": \"" << jsonEsc(st.rtBackend) << "\",\n";
+    ss << "  \"windowResolution\": \"" << jsonEsc(st.windowResolution) << "\",\n";
+    ss << "  \"onLaunchAction\": \"" << jsonEsc(st.onLaunchAction) << "\",\n";
+    ss << "  \"autoCheckUpdates\": " << (st.autoCheckUpdates ? "true" : "false") << ",\n";
     ss << "  \"slVerbose\": " << (st.slVerbose ? "true" : "false") << ",\n";
+    ss << "  \"extraArgs\": \"" << jsonEsc(st.extraArgs) << "\",\n";
     ss << "  \"projects\": [\n";
     for (size_t i = 0; i < st.projects.size(); ++i) {
         const auto& p = st.projects[i];
@@ -263,6 +304,55 @@ struct EngineBuild {
     std::string version;
     std::string path;
 };
+
+struct SemverKey {
+    bool isSemver = false;
+    int major = -1;
+    int minor = -1;
+    int patch = -1;
+};
+
+static SemverKey parseSemver(const std::string& v) {
+    SemverKey k{};
+    if (v.empty()) return k;
+    size_t pos = (v[0] == 'v' || v[0] == 'V') ? 1 : 0;
+    int parts[3] = {0, 0, 0};
+    int idx = 0;
+    bool anyDigit = false;
+    while (pos < v.size() && idx < 3) {
+        if (v[pos] >= '0' && v[pos] <= '9') {
+            anyDigit = true;
+            parts[idx] = parts[idx] * 10 + (v[pos] - '0');
+            ++pos;
+        } else if (v[pos] == '.') {
+            ++idx;
+            ++pos;
+        } else {
+            break;
+        }
+    }
+    if (anyDigit) {
+        k.isSemver = true;
+        k.major = parts[0];
+        k.minor = parts[1];
+        k.patch = parts[2];
+    }
+    return k;
+}
+
+static bool compareEngineBuildDesc(const EngineBuild& a, const EngineBuild& b) {
+    SemverKey ka = parseSemver(a.version);
+    SemverKey kb = parseSemver(b.version);
+    if (ka.isSemver != kb.isSemver) return ka.isSemver;
+    if (ka.isSemver && kb.isSemver) {
+        if (ka.major != kb.major) return ka.major > kb.major;
+        if (ka.minor != kb.minor) return ka.minor > kb.minor;
+        if (ka.patch != kb.patch) return ka.patch > kb.patch;
+    }
+    if (a.version == "bundled" && b.version != "bundled") return false;
+    if (b.version == "bundled" && a.version != "bundled") return true;
+    return a.version > b.version;
+}
 
 static std::vector<EngineBuild> scanInstalledVersions(const LauncherState& st) {
     std::vector<EngineBuild> out;
@@ -294,7 +384,25 @@ static std::vector<EngineBuild> scanInstalledVersions(const LauncherState& st) {
     }
     // Check next to launcher exe as fallback
     addUnique("bundled", getExeDir() / L"VeroEngine.exe");
+    std::sort(out.begin(), out.end(), compareEngineBuildDesc);
     return out;
+}
+
+static const EngineBuild* resolveEngineBuild(
+    const LauncherState& st,
+    const std::vector<EngineBuild>& vers,
+    const std::string& preferredVer) {
+    if (vers.empty()) return nullptr;
+    auto findByVer = [&](const std::string& target) -> const EngineBuild* {
+        if (target.empty()) return nullptr;
+        for (const auto& v : vers) {
+            if (_stricmp(v.version.c_str(), target.c_str()) == 0) return &v;
+        }
+        return nullptr;
+    };
+    if (const auto* b = findByVer(preferredVer)) return b;
+    if (const auto* b = findByVer(st.defaultEngineVersion)) return b;
+    return &vers[0];
 }
 
 static std::string serializeProjectsArray(const std::vector<ProjectEntry>& projects) {
@@ -347,7 +455,7 @@ static bool httpRequest(const std::string& urlUtf8, std::string* outBody, const 
         return false;
     }
 
-    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) { errOut = "WinHttpOpen failed"; return false; }
 
@@ -494,7 +602,10 @@ static bool registerProjectVero(LauncherState& st, const fs::path& veroFile, Pro
         auto j = aether::Json::parse(raw);
         if (j.has("name") && !j["name"].asStr().empty()) p.name = j["name"].asStr();
         if (j.has("description")) p.description = j["description"].asStr();
-        if (j.has("engineVersion")) p.engineVersion = j["engineVersion"].asStr(kLauncherVersion);
+        if (j.has("engine_version") && !j["engine_version"].asStr().empty())
+            p.engineVersion = j["engine_version"].asStr(kLauncherVersion);
+        else if (j.has("engineVersion") && !j["engineVersion"].asStr().empty())
+            p.engineVersion = j["engineVersion"].asStr(kLauncherVersion);
         if (j.has("icon")) {
             fs::path ic = veroFile.parent_path() / toWide(j["icon"].asStr());
             if (fs::exists(ic)) p.icon = toUtf8(ic.wstring());
@@ -530,6 +641,32 @@ static fs::path findProjectVeroRecursive(const fs::path& dir) {
     return {};
 }
 
+static void updateProjectVeroEngineVersion(const fs::path& veroFile, const std::string& newVer) {
+    if (veroFile.empty() || !fs::exists(veroFile) || newVer.empty()) return;
+    std::string raw = readFileUtf8(veroFile);
+    if (raw.empty()) return;
+    auto replaceKey = [&](const std::string& key) -> bool {
+        std::string needle = "\"" + key + "\"";
+        size_t pos = raw.find(needle);
+        if (pos == std::string::npos) return false;
+        size_t colon = raw.find(':', pos + needle.size());
+        if (colon == std::string::npos) return false;
+        size_t q1 = raw.find('"', colon + 1);
+        if (q1 == std::string::npos) return false;
+        size_t q2 = raw.find('"', q1 + 1);
+        if (q2 == std::string::npos) return false;
+        raw.replace(q1 + 1, q2 - q1 - 1, jsonEsc(newVer));
+        return true;
+    };
+    if (!replaceKey("engine_version") && !replaceKey("engineVersion")) {
+        size_t brace = raw.find('{');
+        if (brace != std::string::npos) {
+            raw.insert(brace + 1, "\n  \"engine_version\": \"" + jsonEsc(newVer) + "\",");
+        }
+    }
+    writeFileUtf8(veroFile, raw);
+}
+
 // -----------------------------------------------------------------------------
 // RPC Dispatcher (handles calls from WebView2 JS)
 // -----------------------------------------------------------------------------
@@ -538,20 +675,104 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
 
     if (method == "get_state") {
         auto vers = scanInstalledVersions(st);
+        std::string effDef = st.defaultEngineVersion;
+        if (effDef.empty() && !vers.empty()) effDef = vers[0].version;
         std::ostringstream ss;
         ss << "{\"launcherVersion\":\"" << kLauncherVersion
            << "\",\"repo\":\"" << jsonEsc(st.repo)
            << "\",\"versionsDir\":\"" << jsonEsc(toUtf8(getVersionsDir().wstring()))
+           << "\",\"defaultProjectsDir\":\"" << jsonEsc(toUtf8(getDefaultProjDir().wstring()))
            << "\",\"projects\":" << serializeProjectsArray(st.projects)
            << ",\"installedVersions\":" << serializeVersionsArray(vers)
-           << ",\"settings\":{\"slVerbose\":" << (st.slVerbose ? "true" : "false") << "}}";
+           << ",\"settings\":{"
+           << "\"defaultEngineVersion\":\"" << jsonEsc(effDef) << "\","
+           << "\"projectsDir\":\"" << jsonEsc(st.projectsDir) << "\","
+           << "\"defaultLaunchMode\":\"" << jsonEsc(st.defaultLaunchMode) << "\","
+           << "\"rtBackend\":\"" << jsonEsc(st.rtBackend) << "\","
+           << "\"windowResolution\":\"" << jsonEsc(st.windowResolution) << "\","
+           << "\"onLaunchAction\":\"" << jsonEsc(st.onLaunchAction) << "\","
+           << "\"autoCheckUpdates\":" << (st.autoCheckUpdates ? "true" : "false") << ","
+           << "\"slVerbose\":" << (st.slVerbose ? "true" : "false") << ","
+           << "\"extraArgs\":\"" << jsonEsc(st.extraArgs) << "\""
+           << "}}";
         return ss.str();
     }
 
     if (method == "save_settings") {
+        if (params.has("repo")) {
+            std::string r = params["repo"].asStr();
+            if (!r.empty()) st.repo = r;
+        }
+        if (params.has("defaultEngineVersion")) st.defaultEngineVersion = params["defaultEngineVersion"].asStr("");
+        if (params.has("projectsDir")) st.projectsDir = params["projectsDir"].asStr("");
+        if (params.has("defaultLaunchMode")) st.defaultLaunchMode = params["defaultLaunchMode"].asStr("studio");
+        if (params.has("rtBackend")) st.rtBackend = params["rtBackend"].asStr("auto");
+        if (params.has("windowResolution")) st.windowResolution = params["windowResolution"].asStr("default");
+        if (params.has("onLaunchAction")) st.onLaunchAction = params["onLaunchAction"].asStr("keep");
+        if (params.has("autoCheckUpdates")) st.autoCheckUpdates = params["autoCheckUpdates"].asBool(true);
         if (params.has("slVerbose")) st.slVerbose = params["slVerbose"].asBool(false);
+        if (params.has("extraArgs")) st.extraArgs = params["extraArgs"].asStr("");
         saveState(st);
         return "{\"ok\":true}";
+    }
+
+    if (method == "set_default_engine") {
+        std::string ver = params.has("version") ? params["version"].asStr() : "";
+        if (ver.empty()) return "{\"ok\":false,\"error\":\"Version is required\"}";
+        st.defaultEngineVersion = ver;
+        saveState(st);
+        return "{\"ok\":true,\"defaultEngineVersion\":\"" + jsonEsc(st.defaultEngineVersion) + "\"}";
+    }
+
+    if (method == "set_project_engine") {
+        std::string p = params.has("path") ? params["path"].asStr() : "";
+        std::string ver = params.has("engineVersion") ? params["engineVersion"].asStr() : "";
+        if (p.empty() || ver.empty()) return "{\"ok\":false,\"error\":\"Project path and version are required\"}";
+        bool found = false;
+        for (auto& proj : st.projects) {
+            if (_stricmp(proj.path.c_str(), p.c_str()) == 0) {
+                proj.engineVersion = ver;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return "{\"ok\":false,\"error\":\"Project not found\"}";
+        updateProjectVeroEngineVersion(fs::path(toWide(p)), ver);
+        saveState(st);
+        return "{\"ok\":true,\"projects\":" + serializeProjectsArray(st.projects) + "}";
+    }
+
+    if (method == "remove_engine_version") {
+        std::string ver = params.has("version") ? params["version"].asStr() : "";
+        std::string exePathStr = params.has("path") ? params["path"].asStr() : "";
+        if (ver == "bundled") return "{\"ok\":false,\"error\":\"Cannot remove bundled engine\"}";
+        std::error_code ec;
+        bool removed = false;
+        // Remove from customEnginePaths if present
+        auto oldSize = st.customEnginePaths.size();
+        st.customEnginePaths.erase(
+            std::remove_if(st.customEnginePaths.begin(), st.customEnginePaths.end(), [&](const std::string& cp) {
+                return _stricmp(cp.c_str(), exePathStr.c_str()) == 0;
+            }),
+            st.customEnginePaths.end()
+        );
+        if (st.customEnginePaths.size() != oldSize) removed = true;
+        // Remove managed version directory under getVersionsDir()
+        if (!ver.empty()) {
+            fs::path managedDir = getVersionsDir() / toWide(ver);
+            if (fs::exists(managedDir, ec)) {
+                fs::remove_all(managedDir, ec);
+                if (!ec) removed = true;
+            }
+        }
+        auto vers = scanInstalledVersions(st);
+        if (st.defaultEngineVersion == ver) {
+            st.defaultEngineVersion = vers.empty() ? "" : vers[0].version;
+        }
+        saveState(st);
+        if (!removed) return "{\"ok\":false,\"error\":\"Engine version could not be removed\"}";
+        return "{\"ok\":true,\"installedVersions\":" + serializeVersionsArray(vers) +
+               ",\"defaultEngineVersion\":\"" + jsonEsc(st.defaultEngineVersion) + "\"}";
     }
 
     if (method == "pick_folder") {
@@ -587,20 +808,48 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         std::string desc = params.has("description") ? params["description"].asStr() : "VERO Engine project";
         std::string dir  = params.has("targetDir") ? params["targetDir"].asStr() : "";
         std::string icon = params.has("iconPath") ? params["iconPath"].asStr() : "";
+        std::string engVer = params.has("engineVersion") ? params["engineVersion"].asStr() : "";
         if (name.empty()) return "{\"ok\":false,\"error\":\"Project name is required\"}";
-        fs::path baseDir = dir.empty() ? getDefaultProjDir() : fs::path(toWide(dir));
+
+        auto vers = scanInstalledVersions(st);
+        if (engVer.empty()) {
+            if (!st.defaultEngineVersion.empty()) engVer = st.defaultEngineVersion;
+            else if (!vers.empty()) engVer = vers[0].version;
+            else engVer = kLauncherVersion;
+        }
+
+        fs::path baseDir;
+        if (!dir.empty()) baseDir = fs::path(toWide(dir));
+        else if (!st.projectsDir.empty()) baseDir = fs::path(toWide(st.projectsDir));
+        else baseDir = getDefaultProjDir();
         fs::path projDir = baseDir / toWide(name);
 
         std::error_code ec;
         fs::create_directories(projDir, ec);
         std::string tplId = params.has("template") ? params["template"].asStr("welcome_gym") : "welcome_gym";
         if (tplId.empty()) tplId = "welcome_gym";
-        // Check user-downloaded templates first, then bundled templates next to launcher
-        fs::path userTplDir = getDataRoot() / L"templates" / toWide(tplId);
-        fs::path bundledTplDir = getExeDir() / L"templates" / toWide(tplId);
-        fs::path tplDir = fs::exists(userTplDir, ec) ? userTplDir
-                        : (fs::exists(bundledTplDir, ec) ? bundledTplDir : (getExeDir() / L"templates" / L"default"));
-        if (fs::exists(tplDir, ec)) {
+
+        // Locate template folder: user-downloaded -> next to launcher -> inside installed engine version
+        fs::path tplDir;
+        if (tplId != "default") {
+            fs::path userTplDir = getDataRoot() / L"templates" / toWide(tplId);
+            fs::path bundledTplDir = getExeDir() / L"templates" / toWide(tplId);
+            if (fs::exists(userTplDir, ec)) tplDir = userTplDir;
+            else if (fs::exists(bundledTplDir, ec)) tplDir = bundledTplDir;
+            else {
+                for (const auto& v : vers) {
+                    fs::path cand = fs::path(toWide(v.path)).parent_path() / L"templates" / toWide(tplId);
+                    if (fs::exists(cand, ec)) { tplDir = cand; break; }
+                }
+            }
+        } else {
+            fs::path userDef = getDataRoot() / L"templates" / L"default";
+            fs::path bundledDef = getExeDir() / L"templates" / L"default";
+            if (fs::exists(userDef, ec)) tplDir = userDef;
+            else if (fs::exists(bundledDef, ec)) tplDir = bundledDef;
+        }
+
+        if (!tplDir.empty() && fs::exists(tplDir, ec)) {
             fs::copy(tplDir, projDir, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         } else {
             fs::create_directories(projDir / L"scenes", ec);
@@ -610,8 +859,12 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         }
         if (!icon.empty() && fs::exists(toWide(icon), ec)) {
             fs::copy_file(toWide(icon), projDir / L"icon.png", fs::copy_options::overwrite_existing, ec);
-        } else if (fs::exists(getExeDir() / L"assets" / L"vero_logo.png", ec) && !fs::exists(projDir / L"icon.png", ec)) {
-            fs::copy_file(getExeDir() / L"assets" / L"vero_logo.png", projDir / L"icon.png", fs::copy_options::overwrite_existing, ec);
+        } else if (!fs::exists(projDir / L"icon.png", ec)) {
+            if (fs::exists(getWebRoot() / L"assets" / L"vero_logo.png", ec)) {
+                fs::copy_file(getWebRoot() / L"assets" / L"vero_logo.png", projDir / L"icon.png", fs::copy_options::overwrite_existing, ec);
+            } else if (fs::exists(getExeDir() / L"assets" / L"vero_logo.png", ec)) {
+                fs::copy_file(getExeDir() / L"assets" / L"vero_logo.png", projDir / L"icon.png", fs::copy_options::overwrite_existing, ec);
+            }
         }
 
         fs::path veroFile = projDir / L"project.vero";
@@ -620,7 +873,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
            << "  \"format\": \"vero.project\",\n"
            << "  \"name\": \"" << jsonEsc(name) << "\",\n"
            << "  \"description\": \"" << jsonEsc(desc) << "\",\n"
-           << "  \"engine_version\": \"" << kLauncherVersion << "\",\n"
+           << "  \"engine_version\": \"" << jsonEsc(engVer) << "\",\n"
            << "  \"main_scene\": \"scenes/main.vscene\",\n"
            << "  \"icon\": \"icon.png\",\n"
            << "  \"template\": \"" << jsonEsc(tplId) << "\",\n"
@@ -682,19 +935,28 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
 
     if (method == "list_templates") {
         std::error_code ec;
+        auto vers = scanInstalledVersions(st);
         struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
         static const TplMeta catalog[] = {
-            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.1 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip"},
-            {"first_person", "First-Person Arena", "Unreal-style VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip"},
-            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"},
-            {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.1.zip"}
+            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.2 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2/VeroDemo-0.6.2.zip"},
+            {"first_person", "First-Person Arena", "VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2/VeroDemo-0.6.2.zip"},
+            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.2.zip"},
+            {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  ""}
         };
         std::ostringstream ss;
         ss << "{\"ok\":true,\"templates\":[";
-        for (size_t i = 0; i < 3; ++i) {
+        for (size_t i = 0; i < sizeof(catalog) / sizeof(catalog[0]); ++i) {
             fs::path uDir = getDataRoot() / L"templates" / toWide(catalog[i].id);
             fs::path bDir = getExeDir() / L"templates" / toWide(catalog[i].id);
-            bool installed = fs::exists(uDir / L"project.vero", ec) || fs::exists(bDir / L"project.vero", ec);
+            bool installed = (std::string(catalog[i].id) == "default") ||
+                             fs::exists(uDir / L"project.vero", ec) ||
+                             fs::exists(bDir / L"project.vero", ec);
+            if (!installed) {
+                for (const auto& v : vers) {
+                    fs::path cand = fs::path(toWide(v.path)).parent_path() / L"templates" / toWide(catalog[i].id) / L"project.vero";
+                    if (fs::exists(cand, ec)) { installed = true; break; }
+                }
+            }
             if (i > 0) ss << ",";
             ss << "{\"id\":\"" << catalog[i].id
                << "\",\"name\":\"" << jsonEsc(catalog[i].name)
@@ -710,7 +972,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
     if (method == "download_template") {
         std::string tplId = params.has("id") ? params["id"].asStr("first_person") : "first_person";
         std::string url   = params.has("url") ? params["url"].asStr("") : "";
-        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.1/VeroDemo-0.6.1.zip";
+        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2/VeroDemo-0.6.2.zip";
         std::error_code ec;
         fs::path tplRoot = getDataRoot() / L"templates";
         fs::path destDir = tplRoot / toWide(tplId);
@@ -727,8 +989,20 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
             return "{\"ok\":false,\"error\":\"Failed to extract template archive\"}";
         }
         fs::remove(tmpZip, ec);
-        // Locate template folder inside archive (either direct project.vero or templates/<id>/project.vero)
-        fs::path foundVero = findProjectVeroRecursive(extractTmp / L"templates" / toWide(tplId));
+        // Locate template folder inside archive (VeroDemo-WelcomeGym / VeroDemo-FirstPerson / templates/<id> / recursive)
+        fs::path foundVero;
+        if (tplId == "welcome_gym")  foundVero = findProjectVeroRecursive(extractTmp / L"VeroDemo-WelcomeGym");
+        if (tplId == "first_person") foundVero = findProjectVeroRecursive(extractTmp / L"VeroDemo-FirstPerson");
+        if (foundVero.empty()) foundVero = findProjectVeroRecursive(extractTmp / L"templates" / toWide(tplId));
+        if (foundVero.empty()) {
+            // Also handle GitHub source zip root folder (VERO-Engine-0.6.2/templates/<id>)
+            for (const auto& entry : fs::directory_iterator(extractTmp, ec)) {
+                if (entry.is_directory()) {
+                    fs::path cand = findProjectVeroRecursive(entry.path() / L"templates" / toWide(tplId));
+                    if (!cand.empty()) { foundVero = cand; break; }
+                }
+            }
+        }
         if (foundVero.empty()) foundVero = findProjectVeroRecursive(extractTmp);
         if (foundVero.empty()) {
             fs::remove_all(extractTmp, ec);
@@ -764,22 +1038,53 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
     }
 
     if (method == "launch_project") {
-        std::string projPath   = params.has("path") ? params["path"].asStr() : "";
-        bool playMode          = params.has("playMode") && params["playMode"].asBool(false);
-        bool smokeTest         = params.has("smokeTest") && params["smokeTest"].asBool(false);
-        std::string extraArgs  = params.has("extraArgs") ? params["extraArgs"].asStr("") : "";
-        std::string enginePath = params.has("enginePath") ? params["enginePath"].asStr("") : "";
+        std::string projPath      = params.has("path") ? params["path"].asStr() : "";
+        bool hasPlayMode          = params.has("playMode");
+        bool playMode             = hasPlayMode ? params["playMode"].asBool(false) : (st.defaultLaunchMode == "play");
+        bool smokeTest            = params.has("smokeTest") && params["smokeTest"].asBool(false);
+        std::string extraArgs     = params.has("extraArgs") ? params["extraArgs"].asStr("") : "";
+        std::string enginePath    = params.has("enginePath") ? params["enginePath"].asStr("") : "";
+        std::string engineVersion = params.has("engineVersion") ? params["engineVersion"].asStr("") : "";
+
+        // If engineVersion not explicitly passed, look up saved version for this project
+        if (engineVersion.empty() && !projPath.empty()) {
+            for (const auto& proj : st.projects) {
+                if (_stricmp(proj.path.c_str(), projPath.c_str()) == 0) {
+                    engineVersion = proj.engineVersion;
+                    break;
+                }
+            }
+        }
 
         auto vers = scanInstalledVersions(st);
         fs::path exePath;
-        if (!enginePath.empty()) exePath = fs::path(toWide(enginePath));
-        else if (!vers.empty())  exePath = fs::path(toWide(vers[0].path));
-        else return "{\"ok\":false,\"error\":\"No VERO Engine build installed. Install it in the Engine tab or click Add local build.\"}";
+        std::string launchedVer;
+        if (!enginePath.empty() && fs::exists(toWide(enginePath))) {
+            exePath = fs::path(toWide(enginePath));
+            launchedVer = engineVersion.empty() ? "custom" : engineVersion;
+        } else if (const EngineBuild* chosen = resolveEngineBuild(st, vers, engineVersion)) {
+            exePath = fs::path(toWide(chosen->path));
+            launchedVer = chosen->version;
+        } else {
+            return "{\"ok\":false,\"error\":\"No VERO Engine build installed. Install it in the Engine tab or click Add local build.\"}";
+        }
 
         std::wstring cmdArgs = L"--project \"" + toWide(projPath) + L"\"";
         if (playMode)   cmdArgs += L" --play";
         if (smokeTest)  cmdArgs += L" --smoke-test";
+        if (st.rtBackend == "sw") cmdArgs += L" --sw-rt";
+        if (st.windowResolution != "default" && !st.windowResolution.empty()) {
+            size_t xPos = st.windowResolution.find('x');
+            if (xPos != std::string::npos) {
+                std::string wStr = st.windowResolution.substr(0, xPos);
+                std::string hStr = st.windowResolution.substr(xPos + 1);
+                if (!wStr.empty() && !hStr.empty()) {
+                    cmdArgs += L" --width " + toWide(wStr) + L" --height " + toWide(hStr);
+                }
+            }
+        }
         if (st.slVerbose) cmdArgs += L" --sl-verbose";
+        if (!st.extraArgs.empty()) cmdArgs += L" " + toWide(st.extraArgs);
         if (!extraArgs.empty()) cmdArgs += L" " + toWide(extraArgs);
 
         HINSTANCE hRes = ShellExecuteW(g_hwnd, L"open", exePath.wstring().c_str(), cmdArgs.c_str(),
@@ -787,7 +1092,12 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         if ((INT_PTR)hRes <= 32) {
             return "{\"ok\":false,\"error\":\"Failed to launch VeroEngine.exe\"}";
         }
-        return "{\"ok\":true}";
+        if (st.onLaunchAction == "minimize" && g_hwnd) {
+            ShowWindow(g_hwnd, SW_MINIMIZE);
+        } else if (st.onLaunchAction == "close" && g_hwnd) {
+            PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+        }
+        return "{\"ok\":true,\"launchedVersion\":\"" + jsonEsc(launchedVer) + "\"}";
     }
 
     if (method == "check_latest_release") {
@@ -869,8 +1179,11 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         }
         std::error_code ec;
         fs::remove(tmpZip, ec);
+        st.defaultEngineVersion = ver;
+        saveState(st);
         auto vers = scanInstalledVersions(st);
-        return "{\"ok\":true,\"installedVersions\":" + serializeVersionsArray(vers) + "}";
+        return "{\"ok\":true,\"installedVersions\":" + serializeVersionsArray(vers) +
+               ",\"defaultEngineVersion\":\"" + jsonEsc(st.defaultEngineVersion) + "\"}";
     }
 
     if (method == "install_demo_project") {
@@ -1048,20 +1361,41 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-    HICON hIcon = LoadIconW(hInst, MAKEINTRESOURCEW(1));
+    HICON hIconBig = static_cast<HICON>(LoadImageW(
+        hInst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    HICON hIconSm = static_cast<HICON>(LoadImageW(
+        hInst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+
+    if (!hIconBig || !hIconSm) {
+        fs::path icoPath = getExeDir() / L"assets" / L"vero_logo.ico";
+        if (fs::exists(icoPath)) {
+            if (!hIconBig) {
+                hIconBig = static_cast<HICON>(LoadImageW(
+                    nullptr, icoPath.wstring().c_str(), IMAGE_ICON,
+                    GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+            }
+            if (!hIconSm) {
+                hIconSm = static_cast<HICON>(LoadImageW(
+                    nullptr, icoPath.wstring().c_str(), IMAGE_ICON,
+                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+            }
+        }
+    }
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInst;
-    wc.hIcon = hIcon;
-    wc.hIconSm = hIcon;
+    wc.hIcon = hIconBig;
+    wc.hIconSm = hIconSm ? hIconSm : hIconBig;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = CreateSolidBrush(RGB(10, 10, 10));
     wc.lpszClassName = L"VeroLauncherWindowClass";
     RegisterClassExW(&wc);
 
-    int w = 1140, h = 740;
+    int w = 1180, h = 760;
     int sx = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int sy = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 
@@ -1071,6 +1405,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         nullptr, nullptr, hInst, nullptr
     );
     if (!g_hwnd) return 1;
+
+    if (hIconBig) SendMessageW(g_hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIconBig));
+    if (hIconSm || hIconBig) SendMessageW(g_hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIconSm ? hIconSm : hIconBig));
+
+    // Sync embedded UI assets to %LOCALAPPDATA%\VeroEngine\launcher_web so self-updates
+    // always reflect the latest UI even when VeroLauncher.exe is updated in place.
+    syncEmbeddedUiToDisk();
 
     BOOL darkMode = TRUE;
     DwmSetWindowAttribute(g_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(darkMode));
@@ -1107,11 +1448,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                     settings->Release();
                 }
 
-                // Map https://vero.local/ -> launcher install directory
+                // Map https://vero.local/ -> synced embedded web root in LocalAppData
                 ICoreWebView2_3* wv3 = nullptr;
                 if (SUCCEEDED(g_webview->QueryInterface(IID_ICoreWebView2_3, reinterpret_cast<void**>(&wv3))) && wv3) {
                     wv3->SetVirtualHostNameToFolderMapping(
-                        L"vero.local", getExeDir().wstring().c_str(),
+                        L"vero.local", getWebRoot().wstring().c_str(),
                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
                     wv3->Release();
                 }
@@ -1156,7 +1497,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                 g_webview->add_WebMessageReceived(msgHandler, &tok);
                 msgHandler->Release();
 
-                g_webview->Navigate(L"https://vero.local/ui/index.html");
+                g_webview->Navigate(L"https://vero.local/ui/index.html?v=0.6.2");
             }
             return S_OK;
         });

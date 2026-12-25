@@ -19,3 +19,4 @@ __pycache__/
 .vero/thumbnails/
 imgui.ini
 *.vseq.bak
+launcher/native/embedded_ui.hpp
