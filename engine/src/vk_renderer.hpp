@@ -455,10 +455,34 @@ public:
         return true;
     }
 
+    std::string resolveEngineAssetPath(const std::string& raw) const {
+        if (raw.empty()) return raw;
+        if (raw.rfind("engine://", 0) == 0) {
+            std::string sub = raw.substr(9);
+            std::filesystem::path engRoot = std::filesystem::path(shaderDir).parent_path();
+            std::vector<std::filesystem::path> candidates = {
+                engRoot / "assets" / sub,
+                engRoot / "engine" / "assets" / sub,
+                engRoot / sub,
+                std::filesystem::path("assets") / sub,
+                std::filesystem::path("engine/assets") / sub
+            };
+            for (const auto& c : candidates) {
+                std::error_code ec;
+                if (std::filesystem::exists(c, ec)) return c.string();
+            }
+            return candidates[0].string();
+        }
+        return raw;
+    }
+
     bool uploadHdriTexture(const std::string& path) {
+        std::string resolved = resolveEngineAssetPath(path);
         HdriImage hdr;
-        if (path.empty() || !hdr.loadRadianceHdr(path)) {
+        if (resolved.empty() || !hdr.loadRadianceHdr(resolved)) {
             hdr.createFallbackSky(256, 128);
+        } else {
+            std::cout << "[VERO HDRI] Loaded " << resolved << " (" << hdr.width << "x" << hdr.height << ")\n";
         }
         vk.vkDeviceWaitIdle(device);
         destroyImage(imgHdri);

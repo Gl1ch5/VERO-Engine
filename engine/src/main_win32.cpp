@@ -854,7 +854,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.2 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2.1 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -1018,7 +1018,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.1", MB_ICONERROR);
         return 1;
     }
 
@@ -1164,7 +1164,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.2 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2.1 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -1809,7 +1809,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.2\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.1\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
@@ -1909,7 +1909,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.2 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2.1 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

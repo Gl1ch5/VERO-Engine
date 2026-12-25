@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-VERO Engine v0.6.2 — Unified Reproducible Build Script
+VERO Engine v0.6.2.1 — Unified Reproducible Build Script
 Discovers modules in engine/modules/, compiles GLSL -> SPIR-V (SW-BVH + HW-RT),
 cross-compiles Jolt Physics, QuickJS-ng, ImGui, ImGuizmo, VeroEngine.exe,
 VeroLauncher.exe, VeroUpdater.exe, and templates/first_person/bin/game.dll
@@ -47,7 +47,7 @@ def discover_modules():
         with open(mjson) as f:
             info = json.load(f)
         mods.append(info)
-        print(f"[VERO Build] Discovered module: {info['name']} v{info.get('version', '0.6.2')}")
+        print(f"[VERO Build] Discovered module: {info['name']} v{info.get('version', '0.6.2.1')}")
     return mods
 
 
@@ -270,4 +270,4 @@ if __name__ == "__main__":
     build_engine(qjs_lib, jolt_lib)
     build_game_dll()
     build_launcher()
-    print("=== VERO Engine v0.6.2 Windows x64 Build COMPLETE ===")
+    print("=== VERO Engine v0.6.2.1 Windows x64 Build COMPLETE ===")
