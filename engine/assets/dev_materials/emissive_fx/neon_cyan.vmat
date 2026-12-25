@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Neon Cyan",
+  "folder": "Emissive & FX",
+  "role": "Emissive Cyan Tube",
+  "albedo": [
+    0.2,
+    0.92,
+    1.0
+  ],
+  "roughness": 0.15,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0.15,
+    0.88,
+    1.0
+  ],
+  "emissiveStrength": 9.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "emissive"
+}

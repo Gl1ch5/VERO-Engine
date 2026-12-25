@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Crystal Ice",
+  "folder": "Glass & Liquids",
+  "role": "Refractive Glacial Ice",
+  "albedo": [
+    0.8,
+    0.93,
+    1.0
+  ],
+  "roughness": 0.12,
+  "metallic": 0.0,
+  "ior": 1.31,
+  "transmission": 0.9,
+  "tlasMask": 2,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "ice"
+}

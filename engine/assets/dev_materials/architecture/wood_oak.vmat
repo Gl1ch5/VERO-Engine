@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Wood Oak",
+  "folder": "Architecture",
+  "role": "Natural Satin Oak Wood",
+  "albedo": [
+    0.58,
+    0.4,
+    0.24
+  ],
+  "roughness": 0.56,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "wood"
+}

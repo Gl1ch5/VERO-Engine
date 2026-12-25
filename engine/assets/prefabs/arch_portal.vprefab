@@ -1,0 +1,158 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Arch Portal",
+  "entities": [
+    {
+      "id": "arch_l",
+      "name": "Arch_Pillar_L",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.6,
+            1.8,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            3.6,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.275,
+            1.8,
+            0.325
+          ]
+        }
+      }
+    },
+    {
+      "id": "arch_r",
+      "name": "Arch_Pillar_R",
+      "components": {
+        "Transform": {
+          "position": [
+            1.6,
+            1.8,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.55,
+            3.6,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.275,
+            1.8,
+            0.325
+          ]
+        }
+      },
+      "parent": "arch_l"
+    },
+    {
+      "id": "arch_top",
+      "name": "Arch_Lintel",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.85,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3.9,
+            0.55,
+            0.72
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.95,
+            0.275,
+            0.36
+          ]
+        }
+      },
+      "parent": "arch_l"
+    },
+    {
+      "id": "arch_glow",
+      "name": "Arch_LightStrip",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.55,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.6,
+            0.08,
+            0.14
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_cyan.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.3,
+            0.04,
+            0.07
+          ]
+        }
+      },
+      "parent": "arch_l"
+    }
+  ]
+}

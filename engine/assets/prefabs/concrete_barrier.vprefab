@@ -1,0 +1,120 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Concrete Barrier",
+  "entities": [
+    {
+      "id": "bar_base",
+      "name": "Barrier_Base",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.22,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.4,
+            0.44,
+            0.68
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.2,
+            0.22,
+            0.34
+          ]
+        }
+      }
+    },
+    {
+      "id": "bar_top",
+      "name": "Barrier_Top",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.68,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.4,
+            0.52,
+            0.34
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.2,
+            0.26,
+            0.17
+          ]
+        }
+      },
+      "parent": "bar_base"
+    },
+    {
+      "id": "bar_strip",
+      "name": "Hazard_Strip",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.88,
+            0.18
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.08,
+            0.04
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_amber.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.04,
+            0.02
+          ]
+        }
+      },
+      "parent": "bar_base"
+    }
+  ]
+}

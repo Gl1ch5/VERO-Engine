@@ -146,6 +146,10 @@ static vero::MaterialComponent g_matDragSaved{};
 static bool g_matDragHasSaved = false;
 static bool g_prefabDragActive = false;
 static std::string g_prefabDragUri;
+static bool g_prefabDragInVp = false;
+static aether::Vec3 g_prefabDragPos{0.0f, 0.0f, 0.0f};
+static aether::Vec3 g_prefabDragExtents{1.2f, 1.2f, 1.2f};
+static std::string g_prefabDragLabel;
 static bool g_gizmoDragging = false;
 static bool g_studioVpVisible = true;
 static bool g_snapEnabled = false;
@@ -171,92 +175,205 @@ static void drawStudioGizmoOverlay(VulkanRenderer& renderer, Scene& scene, Playe
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
 
-    if (g_ecsPtr && g_studioState.selectedEntityId != 0 && g_playState != PlayState::Playing) {
-        if (auto* sel = g_ecsPtr->findById(g_studioState.selectedEntityId); sel && sel->active) {
-            float vpW = float(std::max(64u, renderer.displayW));
-            float vpH = float(std::max(64u, renderer.displayH));
+    if (g_ecsPtr && g_playState != PlayState::Playing &&
+        (g_studioState.selectedEntityId != 0 || g_prefabDragActive || g_matDragHoverId != 0)) {
+        float vpW = float(std::max(64u, renderer.displayW));
+        float vpH = float(std::max(64u, renderer.displayH));
+        Vec3 rightV, upV, fwd;
+        scene.camera.getBasis(rightV, upV, fwd);
+        float tanH = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+        float aspect = vpW / vpH;
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-            Vec3 rightV, upV, fwd;
-            scene.camera.getBasis(rightV, upV, fwd);
-            Mat4 viewM = Mat4::viewMatrix(scene.camera.position, rightV, upV, fwd);
-            Mat4 projM = Mat4::projMatrix(std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f), vpW / vpH, 0.05f, 300.0f);
-            Mat4 modelM = sel->transform.computeLocalMatrix();
+        auto projectCam = [&](float cx, float cy, float cz) -> ImVec2 {
+            float sx = (cx / (cz * tanH * aspect)) * 0.5f + 0.5f;
+            float sy = 0.5f - (cy / (cz * tanH)) * 0.5f;
+            return ImVec2(sx * vpW, sy * vpH);
+        };
+        auto projectPt = [&](const Vec3& wp, ImVec2& out) -> bool {
+            Vec3 rel = wp - scene.camera.position;
+            float z = dot(rel, fwd);
+            if (z < 0.06f) return false;
+            out = projectCam(dot(rel, rightV), dot(rel, upV), z);
+            return true;
+        };
+        // Exact 3D near-plane clipped line renderer: edges NEVER vanish at any camera angle
+        auto drawLine3D = [&](const Vec3& w0, const Vec3& w1, ImU32 col, float width) {
+            Vec3 r0 = w0 - scene.camera.position;
+            Vec3 r1 = w1 - scene.camera.position;
+            float x0 = dot(r0, rightV), y0 = dot(r0, upV), z0 = dot(r0, fwd);
+            float x1 = dot(r1, rightV), y1 = dot(r1, upV), z1 = dot(r1, fwd);
+            const float zNear = 0.06f;
+            if (z0 < zNear && z1 < zNear) return;
+            if (z0 < zNear) {
+                float t = (zNear - z0) / (z1 - z0);
+                x0 += (x1 - x0) * t; y0 += (y1 - y0) * t; z0 = zNear;
+            } else if (z1 < zNear) {
+                float t = (zNear - z1) / (z0 - z1);
+                x1 += (x0 - x1) * t; y1 += (y0 - y1) * t; z1 = zNear;
+            }
+            dl->AddLine(projectCam(x0, y0, z0), projectCam(x1, y1, z1), col, width);
+        };
+        auto qRot = [](const vero::Quat& q, const Vec3& v) -> Vec3 {
+            Vec3 u{q.x, q.y, q.z};
+            Vec3 t = cross(u, v) * 2.0f;
+            return v + t * q.w + cross(u, t);
+        };
 
-            // 1. Exact Shape Selection Wireframe (Sphere / Cylinder / Box-CSG)
-            ImDrawList* dl = ImGui::GetForegroundDrawList();
-            auto projectPt = [&](const Vec3& wp, ImVec2& out) -> bool {
-                Vec3 rel = wp - scene.camera.position;
-                float z = dot(rel, fwd);
-                if (z < 0.05f) return false;
-                float x = dot(rel, rightV);
-                float y = dot(rel, upV);
-                float tanH = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
-                float aspect = vpW / vpH;
-                float sx = (x / (z * tanH * aspect)) * 0.5f + 0.5f;
-                float sy = 0.5f - (y / (z * tanH)) * 0.5f;
-                out = ImVec2(sx * vpW, sy * vpH);
-                return true;
-            };
-            Vec3 hs = sel->transform.scale * 0.506f;
-            auto qRot = [](const vero::Quat& q, const Vec3& v) -> Vec3 {
-                Vec3 u{q.x, q.y, q.z};
-                Vec3 t = cross(u, v) * 2.0f;
-                return v + t * q.w + cross(u, t);
-            };
-            sel->transform.syncQuatFromEuler();
-            ImU32 selCol = IM_COL32(255, 196, 72, 240);
-            std::string prim = sel->meshRenderer.enabled ? sel->meshRenderer.primitive : "box";
-
-            auto drawRing = [&](int axisA, int axisB, float yOff, int segs) {
-                ImVec2 prev{};
-                bool prevOk = false;
-                for (int i = 0; i <= segs; ++i) {
-                    float ang = float(i) / float(segs) * 6.2831853f;
-                    float ca = std::cos(ang), sa = std::sin(ang);
-                    float c[3] = {0.0f, yOff, 0.0f};
-                    c[axisA] = ca * ((axisA == 0) ? hs.x : (axisA == 1 ? hs.y : hs.z));
-                    c[axisB] = sa * ((axisB == 0) ? hs.x : (axisB == 1 ? hs.y : hs.z));
-                    Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, {c[0], c[1], c[2]});
-                    ImVec2 p{};
-                    bool okp = projectPt(wp, p);
-                    if (okp && prevOk) dl->AddLine(prev, p, selCol, 2.0f);
-                    prev = p; prevOk = okp;
-                }
-            };
-
+        auto drawEntityWireframe = [&](vero::Entity* ent, ImU32 col, float lw) {
+            if (!ent || !ent->active) return;
+            ent->transform.syncQuatFromEuler();
+            std::string prim = ent->meshRenderer.enabled ? ent->meshRenderer.primitive : "box";
             if (prim == "sphere") {
-                drawRing(0, 2, 0.0f, 36);
-                drawRing(0, 1, 0.0f, 36);
-                drawRing(2, 1, 0.0f, 36);
+                // VERO raytracer uses transform.scale as sphere RADIUS (not diameter)
+                Vec3 r = ent->transform.scale * 1.008f;
+                float avgR = (r.x + r.y + r.z) * (1.0f / 3.0f);
+                Vec3 toCam = scene.camera.position - ent->transform.position;
+                float dist = length(toCam);
+                // Godot/UE5-style camera-facing exact tangent silhouette contour ring
+                if (dist > avgR * 1.02f) {
+                    Vec3 vAxis = toCam / dist;
+                    Vec3 refUp = (std::abs(vAxis.y) < 0.95f) ? Vec3{0.0f, 1.0f, 0.0f} : Vec3{1.0f, 0.0f, 0.0f};
+                    Vec3 tU = normalize(cross(refUp, vAxis));
+                    Vec3 tV = cross(vAxis, tU);
+                    float sin2 = std::min(0.98f, (avgR * avgR) / (dist * dist));
+                    float silR = avgR * std::sqrt(std::max(0.02f, 1.0f - sin2));
+                    Vec3 silCenter = ent->transform.position + vAxis * ((avgR * avgR) / dist);
+                    const int segs = 64;
+                    Vec3 prevW{};
+                    for (int i = 0; i <= segs; ++i) {
+                        float ang = float(i) / float(segs) * 6.2831853f;
+                        Vec3 wp = silCenter + (tU * std::cos(ang) + tV * std::sin(ang)) * silR;
+                        if (i > 0) drawLine3D(prevW, wp, col, lw + 0.6f);
+                        prevW = wp;
+                    }
+                }
+                // Subtle full-radius 3-axis meridian guides
+                ImU32 faintCol = (col & 0x00FFFFFFu) | (0x4Cu << 24);
+                auto drawFullRing = [&](int axA, int axB) {
+                    const int segs = 40;
+                    Vec3 prevW{};
+                    for (int i = 0; i <= segs; ++i) {
+                        float ang = float(i) / float(segs) * 6.2831853f;
+                        float c[3] = {0.0f, 0.0f, 0.0f};
+                        c[axA] = std::cos(ang) * ((axA == 0) ? r.x : (axA == 1 ? r.y : r.z));
+                        c[axB] = std::sin(ang) * ((axB == 0) ? r.x : (axB == 1 ? r.y : r.z));
+                        Vec3 wp = ent->transform.position + qRot(ent->transform.rotationQuat, {c[0], c[1], c[2]});
+                        if (i > 0) drawLine3D(prevW, wp, faintCol, 1.15f);
+                        prevW = wp;
+                    }
+                };
+                drawFullRing(0, 2);
+                drawFullRing(0, 1);
+                drawFullRing(2, 1);
             } else if (prim == "cylinder") {
-                drawRing(0, 2,  hs.y, 32);
-                drawRing(0, 2, -hs.y, 32);
+                Vec3 hs = ent->transform.scale * 0.506f;
+                auto drawCylRing = [&](float yOff) {
+                    const int segs = 36;
+                    Vec3 prevW{};
+                    for (int i = 0; i <= segs; ++i) {
+                        float ang = float(i) / float(segs) * 6.2831853f;
+                        Vec3 wp = ent->transform.position + qRot(ent->transform.rotationQuat, {std::cos(ang)*hs.x, yOff, std::sin(ang)*hs.z});
+                        if (i > 0) drawLine3D(prevW, wp, col, lw);
+                        prevW = wp;
+                    }
+                };
+                drawCylRing( hs.y);
+                drawCylRing(-hs.y);
                 const float dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
                 for (auto& d : dirs) {
-                    ImVec2 p0{}, p1{};
-                    Vec3 w0 = sel->transform.position + qRot(sel->transform.rotationQuat, {d[0]*hs.x, -hs.y, d[1]*hs.z});
-                    Vec3 w1 = sel->transform.position + qRot(sel->transform.rotationQuat, {d[0]*hs.x,  hs.y, d[1]*hs.z});
-                    if (projectPt(w0, p0) && projectPt(w1, p1)) dl->AddLine(p0, p1, selCol, 2.0f);
+                    Vec3 w0 = ent->transform.position + qRot(ent->transform.rotationQuat, {d[0]*hs.x, -hs.y, d[1]*hs.z});
+                    Vec3 w1 = ent->transform.position + qRot(ent->transform.rotationQuat, {d[0]*hs.x,  hs.y, d[1]*hs.z});
+                    drawLine3D(w0, w1, col, lw);
                 }
             } else {
-                ImVec2 pts[8];
-                bool ok[8];
+                Vec3 hs = ent->transform.scale * 0.506f;
+                Vec3 wpts[8];
                 const float signs[8][3] = {
                     {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
                     {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
                 };
                 for (int i = 0; i < 8; ++i) {
                     Vec3 lp{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
-                    Vec3 wp = sel->transform.position + qRot(sel->transform.rotationQuat, lp);
-                    ok[i] = projectPt(wp, pts[i]);
+                    wpts[i] = ent->transform.position + qRot(ent->transform.rotationQuat, lp);
                 }
                 const int edges[12][2] = {
                     {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
                 };
-                for (auto& e : edges) {
-                    if (ok[e[0]] && ok[e[1]]) dl->AddLine(pts[e[0]], pts[e[1]], selCol, 2.0f);
+                for (auto& e : edges) drawLine3D(wpts[e[0]], wpts[e[1]], col, lw);
+            }
+        };
+
+        // Material Drag Hover Highlight Overlay
+        if (g_matDragActive && g_matDragHoverId != 0) {
+            if (auto* hov = g_ecsPtr->findById(g_matDragHoverId)) {
+                drawEntityWireframe(hov, IM_COL32(56, 210, 255, 255), 2.6f);
+                ImVec2 lp{};
+                if (projectPt(hov->transform.position, lp)) {
+                    std::string mStem = std::filesystem::path(g_matDragUri).stem().string();
+                    std::string tag = "Paint: " + mStem + " -> " + hov->name;
+                    ImVec2 ts = ImGui::CalcTextSize(tag.c_str());
+                    ImVec2 p0(lp.x - ts.x * 0.5f - 8.0f, lp.y - 28.0f);
+                    ImVec2 p1(lp.x + ts.x * 0.5f + 8.0f, lp.y - 8.0f);
+                    dl->AddRectFilled(p0, p1, IM_COL32(14, 18, 24, 225), 4.0f);
+                    dl->AddRect(p0, p1, IM_COL32(56, 210, 255, 220), 4.0f, 0, 1.2f);
+                    dl->AddText(ImVec2(p0.x + 8.0f, p0.y + 3.0f), IM_COL32(235, 248, 255, 255), tag.c_str());
                 }
             }
+        }
+
+        // Live 3D Ghost Preview for Prefab / System Drag-and-Drop
+        if (g_prefabDragActive && g_prefabDragInVp) {
+            Vec3 ext = g_prefabDragExtents;
+            Vec3 hs = ext * 0.5f;
+            Vec3 center = g_prefabDragPos + Vec3{0.0f, hs.y, 0.0f};
+            ImU32 ghostCol = IM_COL32(56, 210, 255, 245);
+            ImU32 reticleCol = IM_COL32(255, 196, 72, 230);
+            Vec3 wpts[8];
+            const float signs[8][3] = {
+                {-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
+                {-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
+            };
+            for (int i = 0; i < 8; ++i) {
+                wpts[i] = center + Vec3{signs[i][0] * hs.x, signs[i][1] * hs.y, signs[i][2] * hs.z};
+            }
+            const int edges[12][2] = {
+                {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
+            };
+            for (auto& e : edges) drawLine3D(wpts[e[0]], wpts[e[1]], ghostCol, 2.2f);
+            // Ground placement reticle + crosshair
+            float retR = std::max(0.45f, std::min(2.5f, std::max(hs.x, hs.z) * 1.15f));
+            Vec3 gp = g_prefabDragPos + Vec3{0.0f, 0.02f, 0.0f};
+            drawLine3D(gp - Vec3{retR, 0, 0}, gp + Vec3{retR, 0, 0}, reticleCol, 1.8f);
+            drawLine3D(gp - Vec3{0, 0, retR}, gp + Vec3{0, 0, retR}, reticleCol, 1.8f);
+            const int rSegs = 32;
+            Vec3 prevR{};
+            for (int i = 0; i <= rSegs; ++i) {
+                float a = float(i) / float(rSegs) * 6.2831853f;
+                Vec3 wp = gp + Vec3{std::cos(a) * retR, 0.0f, std::sin(a) * retR};
+                if (i > 0) drawLine3D(prevR, wp, reticleCol, 1.6f);
+                prevR = wp;
+            }
+            ImVec2 lp{};
+            if (projectPt(center + Vec3{0.0f, hs.y + 0.25f, 0.0f}, lp)) {
+                char buf[160];
+                snprintf(buf, sizeof(buf), "Place: %s (%.1f, %.1f, %.1f)",
+                         g_prefabDragLabel.c_str(), g_prefabDragPos.x, g_prefabDragPos.y, g_prefabDragPos.z);
+                ImVec2 ts = ImGui::CalcTextSize(buf);
+                ImVec2 p0(lp.x - ts.x * 0.5f - 8.0f, lp.y - 22.0f);
+                ImVec2 p1(lp.x + ts.x * 0.5f + 8.0f, lp.y - 2.0f);
+                dl->AddRectFilled(p0, p1, IM_COL32(14, 18, 24, 230), 4.0f);
+                dl->AddRect(p0, p1, ghostCol, 4.0f, 0, 1.2f);
+                dl->AddText(ImVec2(p0.x + 8.0f, p0.y + 3.0f), IM_COL32(230, 248, 255, 255), buf);
+            }
+        }
+
+        if (auto* sel = (g_studioState.selectedEntityId != 0) ? g_ecsPtr->findById(g_studioState.selectedEntityId) : nullptr; sel && sel->active) {
+            Mat4 viewM = Mat4::viewMatrix(scene.camera.position, rightV, upV, fwd);
+            Mat4 projM = Mat4::projMatrix(tanH, aspect, 0.05f, 300.0f);
+            Mat4 modelM = sel->transform.computeLocalMatrix();
+            Vec3 hs = sel->transform.scale * 0.506f;
+            drawEntityWireframe(sel, IM_COL32(255, 196, 72, 240), 2.0f);
 
             // 2. Godot-style CSG / Box Face-Stretch Handles (Mode 3) OR ImGuizmo Transform Gizmo
             if (g_gizmoStretchMode) {
@@ -1048,7 +1165,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.2.3 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2.4 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | (g_useWebStudio ? WS_CLIPCHILDREN : 0),
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -1212,7 +1329,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(vpInitW, vpInitH, shaderDir, hInst, g_viewportHwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.3", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2.4", MB_ICONERROR);
         return 1;
     }
 
@@ -1358,7 +1475,7 @@ int main(int argc, char** argv) {
     server.ptBounces = renderer.ptBounces;
 
     std::cout << "====================================================================\n";
-    std::cout << "  VERO ENGINE v0.6.2.3 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
+    std::cout << "  VERO ENGINE v0.6.2.4 — Hardware Path Tracing + Jolt + XPBD + QuickJS-ng + DLSS RR\n";
     std::cout << "  GPU: " << renderer.gpuName << "\n";
     std::cout << "  RT Backend : " << (renderer.hwRtSupported ? "HARDWARE RT (VK_KHR_ray_query)" : "SOFTWARE LINEAR BVH") << "\n";
     std::cout << "  Reconstruct: " << reconstructModeName(renderer.reconstructMode)
@@ -1414,6 +1531,31 @@ int main(int argc, char** argv) {
         studioRpcCtx.onBeginPrefabDrag = [](const std::string& uri) {
             g_prefabDragActive = true;
             g_prefabDragUri = uri;
+            g_prefabDragInVp = false;
+            if (uri.rfind("system://", 0) == 0) {
+                std::string sid = uri.substr(9);
+                g_prefabDragLabel = sid;
+                g_prefabDragExtents = vero::studioSystemPreviewExtents(sid);
+            } else {
+                g_prefabDragLabel = std::filesystem::path(uri).stem().string();
+                g_prefabDragExtents = {1.2f, 1.2f, 1.2f};
+                if (g_projPtr) {
+                    std::string absP = g_projPtr->resolveProjectPath(uri);
+                    aether::Json pj; std::string perr;
+                    if (aether::parseJson(vero::studioReadTextFile(absP), pj, perr)) {
+                        if (auto* nm = pj.get("name")) g_prefabDragLabel = nm->asStr(g_prefabDragLabel);
+                        if (auto* ents = pj.get("entities"); ents && ents->type == aether::Json::Array && !ents->aval.empty()) {
+                            if (auto* comp = ents->aval[0].get("components")) {
+                                if (auto* tr = comp->get("Transform")) {
+                                    if (auto* sc = tr->get("scale")) {
+                                        g_prefabDragExtents = vero::studioParseVec3(sc, g_prefabDragExtents);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         };
         studioRpcCtx.onSetViewportVisible = [](bool vis) {
             g_studioVpVisible = vis;
@@ -1747,10 +1889,13 @@ int main(int argc, char** argv) {
                             g_matDragHoverId = hitId;
                             g_matDragSaved = ent->material;
                             g_matDragHasSaved = true;
-                            ent->material.enabled = true;
-                            ent->material.materialPath = g_matDragUri;
+                            if (!projectSys.applyVMatToMaterial(g_matDragUri, ent->material)) {
+                                ent->material.enabled = true;
+                                ent->material.materialPath = g_matDragUri;
+                            }
                             ecs.dirty = true;
                             ecs.dirtyFlags.materialDirty = true;
+                            ecs.dirtyFlags.tlasDirty = true;
                         }
                     }
                 }
@@ -1761,11 +1906,14 @@ int main(int argc, char** argv) {
                     restorePreview();
                     g_undoStack.pushUndo("Drop Material", projectSys.serializeVSceneString(ecs));
                     if (auto* ent = ecs.findById(targetId)) {
-                        ent->material.enabled = true;
-                        ent->material.materialPath = g_matDragUri;
+                        if (!projectSys.applyVMatToMaterial(g_matDragUri, ent->material)) {
+                            ent->material.enabled = true;
+                            ent->material.materialPath = g_matDragUri;
+                        }
                         ecs.dirty = true;
-                        ecs.dirtyFlags.materialDirty = true;
+                        ecs.dirtyFlags.setAll();
                         g_studioState.selectedEntityId = targetId;
+                        VERO_LOG_INFO("STUDIO", "Painted material %s -> %s", g_matDragUri.c_str(), ent->name.c_str());
                         g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(targetId) + "}");
                         g_studioWebView.pushEvent("scene_changed", "{}");
                     }
@@ -1777,7 +1925,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Cross-boundary Prefab Drag-and-Drop (WebView2 Content Browser -> 3D Viewport spawn at drop point)
+        // Cross-boundary Prefab & System Drag-and-Drop (Live 3D Ghost Preview + Safe Spawn)
         if (g_prefabDragActive && g_useWebStudio && g_viewportHwnd && g_playState != PlayState::Playing) {
             bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
             POINT pt{};
@@ -1786,45 +1934,66 @@ int main(int argc, char** argv) {
             RECT vrc{};
             GetClientRect(g_viewportHwnd, &vrc);
             bool inVp = (pt.x >= 0 && pt.y >= 0 && pt.x < vrc.right && pt.y < vrc.bottom);
-            if (inVp) SetCursor(LoadCursorA(nullptr, IDC_CROSS));
+            g_prefabDragInVp = inVp;
+            if (inVp) {
+                SetCursor(LoadCursorA(nullptr, IDC_CROSS));
+                float vw = float(std::max(1L, vrc.right - vrc.left));
+                float vh = float(std::max(1L, vrc.bottom - vrc.top));
+                float ndcX = (2.0f * (float(pt.x) + 0.5f) / vw) - 1.0f;
+                float ndcY = 1.0f - (2.0f * (float(pt.y) + 0.5f) / vh);
+                Vec3 r, u, f;
+                float tanHalf = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
+                scene.camera.getBasis(r, u, f);
+                Vec3 rayDir = normalize(f + r * (ndcX * (vw / vh) * tanHalf) + u * (ndcY * tanHalf));
+                Vec3 dropPos = scene.camera.position + rayDir * 6.0f;
+                // Intersect ground plane y=0 when looking downward
+                if (rayDir.y < -0.04f && scene.camera.position.y > 0.04f) {
+                    float tGround = -scene.camera.position.y / rayDir.y;
+                    if (tGround > 0.4f && tGround < 45.0f) dropPos = scene.camera.position + rayDir * tGround;
+                }
+                if (g_snapEnabled && g_snapPos > 0.01f) {
+                    dropPos.x = std::round(dropPos.x / g_snapPos) * g_snapPos;
+                    dropPos.y = std::round(dropPos.y / g_snapPos) * g_snapPos;
+                    dropPos.z = std::round(dropPos.z / g_snapPos) * g_snapPos;
+                }
+                g_prefabDragPos = dropPos;
+            }
             if (!lmbDown) {
                 if (inVp && !g_prefabDragUri.empty()) {
-                    float vw = float(std::max(1L, vrc.right - vrc.left));
-                    float vh = float(std::max(1L, vrc.bottom - vrc.top));
-                    float ndcX = (2.0f * (float(pt.x) + 0.5f) / vw) - 1.0f;
-                    float ndcY = 1.0f - (2.0f * (float(pt.y) + 0.5f) / vh);
-                    Vec3 r, u, f;
-                    float tanHalf = std::tan(scene.camera.fovDeg * 0.5f * 3.14159265f / 180.0f);
-                    scene.camera.getBasis(r, u, f);
-                    Vec3 rayDir = normalize(f + r * (ndcX * (vw / vh) * tanHalf) + u * (ndcY * tanHalf));
-                    Vec3 dropPos = scene.camera.position + rayDir * 6.0f;
-                    // Intersect ground plane y=0 if looking downward
-                    if (rayDir.y < -0.05f && scene.camera.position.y > 0.05f) {
-                        float tGround = -scene.camera.position.y / rayDir.y;
-                        if (tGround > 0.5f && tGround < 40.0f) dropPos = scene.camera.position + rayDir * tGround;
-                    }
-                    if (g_snapEnabled && g_snapPos > 0.01f) {
-                        dropPos.x = std::round(dropPos.x / g_snapPos) * g_snapPos;
-                        dropPos.y = std::round(dropPos.y / g_snapPos) * g_snapPos;
-                        dropPos.z = std::round(dropPos.z / g_snapPos) * g_snapPos;
-                    }
-                    g_undoStack.pushUndo("Drop Prefab", projectSys.serializeVSceneString(ecs));
-                    if (auto* root = projectSys.instantiatePrefab(g_prefabDragUri, ecs, nullptr, nullptr)) {
-                        Vec3 delta = dropPos - root->transform.position;
-                        root->transform.position = dropPos;
-                        for (auto& ce : ecs.entities) {
-                            if (ce.parentUid == root->uid) ce.transform.position = ce.transform.position + delta;
+                    Vec3 dropPos = g_prefabDragPos;
+                    g_undoStack.pushUndo("Drop Asset", projectSys.serializeVSceneString(ecs));
+                    uint32_t spawnedId = 0;
+                    if (g_prefabDragUri.rfind("system://", 0) == 0) {
+                        std::string sysId = g_prefabDragUri.substr(9);
+                        if (auto* root = vero::studioSpawnSystem(sysId, ecs, projectSys, dropPos)) {
+                            spawnedId = root->id;
+                            VERO_LOG_INFO("STUDIO", "Dropped System %s at (%.1f, %.1f, %.1f)", sysId.c_str(), dropPos.x, dropPos.y, dropPos.z);
                         }
+                    } else {
+                        std::string stem = std::filesystem::path(g_prefabDragUri).stem().string();
+                        if (auto* root = projectSys.instantiatePrefab(g_prefabDragUri, ecs, "", stem, nullptr)) {
+                            spawnedId = root->id;
+                            std::string rootUid = root->uid;
+                            Vec3 delta = dropPos - Vec3{root->transform.position.x, 0.0f, root->transform.position.z};
+                            root->transform.position = root->transform.position + delta;
+                            for (auto& ce : ecs.entities) {
+                                if (ce.parentUid == rootUid) ce.transform.position = ce.transform.position + delta;
+                            }
+                            VERO_LOG_INFO("STUDIO", "Dropped Prefab %s at (%.1f, %.1f, %.1f)", g_prefabDragUri.c_str(), dropPos.x, dropPos.y, dropPos.z);
+                        }
+                    }
+                    if (spawnedId != 0) {
                         ecs.dirty = true;
                         ecs.dirtyFlags.setAll();
-                        g_studioState.selectedEntityId = root->id;
-                        VERO_LOG_INFO("STUDIO", "Dropped prefab %s at (%.1f, %.1f, %.1f)", g_prefabDragUri.c_str(), dropPos.x, dropPos.y, dropPos.z);
-                        g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(root->id) + "}");
+                        g_studioState.selectedEntityId = spawnedId;
+                        g_studioWebView.pushEvent("selection_changed", "{\"id\":" + std::to_string(spawnedId) + "}");
                         g_studioWebView.pushEvent("scene_changed", "{}");
                     }
                 }
                 g_prefabDragActive = false;
+                g_prefabDragInVp = false;
                 g_prefabDragUri.clear();
+                g_prefabDragLabel.clear();
             }
         }
 
@@ -2077,7 +2246,7 @@ int main(int argc, char** argv) {
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
                 float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.3\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2.4\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
                 VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
@@ -2177,7 +2346,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.2.3 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2.4 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"

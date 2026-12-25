@@ -1,0 +1,234 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Glass Pavilion",
+  "entities": [
+    {
+      "id": "pav_deck",
+      "name": "Pavilion_Deck",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.12,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.6,
+            0.24,
+            4.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/marble_obsidian.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            2.3,
+            0.12,
+            2.3
+          ]
+        }
+      }
+    },
+    {
+      "id": "pav_roof",
+      "name": "Pavilion_GlassRoof",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.2,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            4.8,
+            0.1,
+            4.8
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/glass_liquids/glass_frosted.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            2.4,
+            0.05,
+            2.4
+          ]
+        }
+      },
+      "parent": "pav_deck"
+    },
+    {
+      "id": "pav_p1",
+      "name": "Post_1",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.1,
+            1.65,
+            -2.1
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.16,
+            3.0,
+            0.16
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/chrome_mirror.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.08,
+            1.5,
+            0.08
+          ]
+        }
+      },
+      "parent": "pav_deck"
+    },
+    {
+      "id": "pav_p2",
+      "name": "Post_2",
+      "components": {
+        "Transform": {
+          "position": [
+            2.1,
+            1.65,
+            -2.1
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.16,
+            3.0,
+            0.16
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/chrome_mirror.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.08,
+            1.5,
+            0.08
+          ]
+        }
+      },
+      "parent": "pav_deck"
+    },
+    {
+      "id": "pav_p3",
+      "name": "Post_3",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.1,
+            1.65,
+            2.1
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.16,
+            3.0,
+            0.16
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/chrome_mirror.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.08,
+            1.5,
+            0.08
+          ]
+        }
+      },
+      "parent": "pav_deck"
+    },
+    {
+      "id": "pav_p4",
+      "name": "Post_4",
+      "components": {
+        "Transform": {
+          "position": [
+            2.1,
+            1.65,
+            2.1
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.16,
+            3.0,
+            0.16
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/chrome_mirror.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.08,
+            1.5,
+            0.08
+          ]
+        }
+      },
+      "parent": "pav_deck"
+    }
+  ]
+}

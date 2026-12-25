@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Concrete Raw",
+  "folder": "Architecture",
+  "role": "Poured Architectural Concrete",
+  "albedo": [
+    0.56,
+    0.57,
+    0.58
+  ],
+  "roughness": 0.82,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "concrete"
+}

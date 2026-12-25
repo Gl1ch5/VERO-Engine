@@ -1,0 +1,127 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Industrial Barrel",
+  "entities": [
+    {
+      "id": "barrel_body",
+      "name": "Barrel_Body",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.62,
+            1.0,
+            0.62
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_blue.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.31,
+            0.5,
+            0.31
+          ]
+        },
+        "RigidBody": {
+          "motionType": "dynamic",
+          "mass": 18.0,
+          "friction": 0.55,
+          "restitution": 0.12,
+          "useJolt": true
+        }
+      }
+    },
+    {
+      "id": "barrel_rim_t",
+      "name": "Rim_Top",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.96,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.66,
+            0.07,
+            0.66
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.33,
+            0.035,
+            0.33
+          ]
+        }
+      },
+      "parent": "barrel_body"
+    },
+    {
+      "id": "barrel_rim_b",
+      "name": "Rim_Bottom",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.04,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.66,
+            0.07,
+            0.66
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "cylinder"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.33,
+            0.035,
+            0.33
+          ]
+        }
+      },
+      "parent": "barrel_body"
+    }
+  ]
+}

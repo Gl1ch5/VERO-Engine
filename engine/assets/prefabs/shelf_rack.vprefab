@@ -1,0 +1,310 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Industrial Rack",
+  "entities": [
+    {
+      "id": "rack_b",
+      "name": "Rack_Base",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.12,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.0,
+            0.08,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.0,
+            0.04,
+            0.325
+          ]
+        }
+      }
+    },
+    {
+      "id": "rack_m1",
+      "name": "Shelf_1",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.75,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.0,
+            0.06,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.0,
+            0.03,
+            0.325
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_m2",
+      "name": "Shelf_2",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.38,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.0,
+            0.06,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.0,
+            0.03,
+            0.325
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_top",
+      "name": "Shelf_Top",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            2.02,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.0,
+            0.06,
+            0.65
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.0,
+            0.03,
+            0.325
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_p1",
+      "name": "Post_FL",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.96,
+            1.05,
+            -0.29
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06,
+            2.1,
+            0.06
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.03,
+            1.05,
+            0.03
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_p2",
+      "name": "Post_FR",
+      "components": {
+        "Transform": {
+          "position": [
+            0.96,
+            1.05,
+            -0.29
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06,
+            2.1,
+            0.06
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.03,
+            1.05,
+            0.03
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_p3",
+      "name": "Post_BL",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.96,
+            1.05,
+            0.29
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06,
+            2.1,
+            0.06
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.03,
+            1.05,
+            0.03
+          ]
+        }
+      },
+      "parent": "rack_b"
+    },
+    {
+      "id": "rack_p4",
+      "name": "Post_BR",
+      "components": {
+        "Transform": {
+          "position": [
+            0.96,
+            1.05,
+            0.29
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06,
+            2.1,
+            0.06
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.03,
+            1.05,
+            0.03
+          ]
+        }
+      },
+      "parent": "rack_b"
+    }
+  ]
+}

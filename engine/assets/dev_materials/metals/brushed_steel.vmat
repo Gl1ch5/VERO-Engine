@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Brushed Steel",
+  "folder": "Metals",
+  "role": "Industrial Brushed Steel",
+  "albedo": [
+    0.74,
+    0.77,
+    0.8
+  ],
+  "roughness": 0.28,
+  "metallic": 0.96,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "metal"
+}

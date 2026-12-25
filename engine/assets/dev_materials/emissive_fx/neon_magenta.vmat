@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Neon Magenta",
+  "folder": "Emissive & FX",
+  "role": "Emissive Magenta Accent",
+  "albedo": [
+    1.0,
+    0.24,
+    0.72
+  ],
+  "roughness": 0.15,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    1.0,
+    0.18,
+    0.68
+  ],
+  "emissiveStrength": 8.5,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "emissive"
+}

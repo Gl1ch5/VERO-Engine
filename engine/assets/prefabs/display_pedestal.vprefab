@@ -1,0 +1,120 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Display Pedestal",
+  "entities": [
+    {
+      "id": "ped_base",
+      "name": "Pedestal_Base",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.1,
+            1.0,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/marble_obsidian.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.55,
+            0.5,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "id": "ped_collar",
+      "name": "Pedestal_Collar",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.04,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.18,
+            0.08,
+            1.18
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gold_polished.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.59,
+            0.04,
+            0.59
+          ]
+        }
+      },
+      "parent": "ped_base"
+    },
+    {
+      "id": "ped_glow",
+      "name": "Pedestal_Ring",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.99,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.14,
+            0.03,
+            1.14
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/emissive_fx/neon_cyan.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.57,
+            0.015,
+            0.57
+          ]
+        }
+      },
+      "parent": "ped_base"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Warm Panel",
+  "folder": "Emissive & FX",
+  "role": "Studio Softbox Panel",
+  "albedo": [
+    1.0,
+    0.95,
+    0.86
+  ],
+  "roughness": 0.25,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    1.0,
+    0.93,
+    0.8
+  ],
+  "emissiveStrength": 6.5,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "emissive"
+}

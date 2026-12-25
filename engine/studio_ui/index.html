@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>VERO Studio</title>
-  <link rel="stylesheet" href="style.css?v=0.6.2.3" />
+  <link rel="stylesheet" href="style.css?v=0.6.2.4" />
 </head>
 <body>
   <div class="studio-shell" id="studio-shell">
@@ -211,10 +211,14 @@
               <button class="cb-cat active" data-cat="all">All</button>
               <button class="cb-cat" data-cat="vmat">Materials</button>
               <button class="cb-cat" data-cat="vprefab">Prefabs</button>
+              <button class="cb-cat" data-cat="systems" title="Drop-in World &amp; Gameplay Systems">Systems</button>
               <button class="cb-cat" data-cat="vscene">Scenes</button>
               <button class="cb-cat" data-cat="script">Scripts</button>
             </div>
-            <div class="cb-grid" id="cb-grid"></div>
+            <div class="cb-main">
+              <div class="cb-folder-bar hidden" id="cb-folder-bar"></div>
+              <div class="cb-grid" id="cb-grid"></div>
+            </div>
           </div>
 
           <div class="console-list" id="dock-console" style="display:none;">
@@ -297,6 +301,6 @@
 
   <div id="drag-ghost" class="drag-ghost hidden"></div>
   <div id="toast" class="toast" hidden></div>
-  <script src="app.js?v=0.6.2.3"></script>
+  <script src="app.js?v=0.6.2.4"></script>
 </body>
 </html>

@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Molten Lava",
+  "folder": "Emissive & FX",
+  "role": "Incandescent Magma",
+  "albedo": [
+    0.22,
+    0.06,
+    0.02
+  ],
+  "roughness": 0.45,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    1.0,
+    0.28,
+    0.04
+  ],
+  "emissiveStrength": 11.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "emissive"
+}

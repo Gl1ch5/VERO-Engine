@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Glass Clear",
+  "folder": "Glass & Liquids",
+  "role": "Ultra-Clear Physical Glass",
+  "albedo": [
+    0.97,
+    0.99,
+    1.0
+  ],
+  "roughness": 0.02,
+  "metallic": 0.0,
+  "ior": 1.5,
+  "transmission": 0.97,
+  "tlasMask": 2,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "glass"
+}

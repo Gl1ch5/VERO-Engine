@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Marble Obsidian",
+  "folder": "Architecture",
+  "role": "Polished Obsidian Marble",
+  "albedo": [
+    0.09,
+    0.1,
+    0.12
+  ],
+  "roughness": 0.1,
+  "metallic": 0.05,
+  "ior": 1.52,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "stone"
+}

@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Water Ocean",
+  "folder": "Glass & Liquids",
+  "role": "Deep Refractive Ocean Water",
+  "albedo": [
+    0.14,
+    0.45,
+    0.62
+  ],
+  "roughness": 0.05,
+  "metallic": 0.0,
+  "ior": 1.333,
+  "transmission": 0.88,
+  "tlasMask": 2,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "water"
+}

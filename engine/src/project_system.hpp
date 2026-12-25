@@ -236,6 +236,32 @@ public:
         return true;
     }
 
+    bool applyVMatToMaterial(const std::string& uri, MaterialComponent& m) const {
+        VMatAsset vmat{};
+        std::string err;
+        if (!loadVMat(uri, vmat, err)) return false;
+        m.enabled = true;
+        m.materialPath = uri;
+        m.materialName = vmat.name;
+        m.albedo = vmat.albedo;
+        m.roughness = vmat.roughness;
+        m.metallic = vmat.metallic;
+        m.ior = vmat.ior;
+        m.transmission = vmat.transmission;
+        m.emissive = vmat.emissive;
+        m.emissiveStrength = vmat.emissiveStrength;
+        m.doubleSided = vmat.doubleSided;
+        m.alphaTest = vmat.alphaTest;
+        m.alphaCutoff = vmat.alphaTest ? vmat.alphaCutoff : 0.0f;
+        m.worldUV = vmat.worldUV;
+        m.uvScaleX = vmat.uvScaleX;
+        m.uvScaleY = vmat.uvScaleY;
+        m.albedoTex = vmat.albedoTex;
+        m.normalTex = vmat.normalTex;
+        m.roughnessTex = vmat.roughnessTex;
+        return true;
+    }
+
     bool loadVEnv(const std::string& relPath, aether::Scene& scene, std::string& err) const {
         aether::JsonValue j;
         if (!readJsonFile(resolveProjectPath(relPath), j, err)) return false;

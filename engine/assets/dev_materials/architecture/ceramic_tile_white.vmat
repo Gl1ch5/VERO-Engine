@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Ceramic White",
+  "folder": "Architecture",
+  "role": "Glossy Ceramic Tile",
+  "albedo": [
+    0.92,
+    0.93,
+    0.94
+  ],
+  "roughness": 0.18,
+  "metallic": 0.0,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "tile"
+}

@@ -1,0 +1,234 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Studio Chair",
+  "entities": [
+    {
+      "id": "chair_seat",
+      "name": "Chair_Seat",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.46,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.52,
+            0.06,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.26,
+            0.03,
+            0.25
+          ]
+        }
+      }
+    },
+    {
+      "id": "chair_back",
+      "name": "Chair_Back",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.76,
+            -0.22
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.52,
+            0.54,
+            0.06
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.26,
+            0.27,
+            0.03
+          ]
+        }
+      },
+      "parent": "chair_seat"
+    },
+    {
+      "id": "cleg_1",
+      "name": "Leg_1",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.22,
+            0.22,
+            -0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.44,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.025,
+            0.22,
+            0.025
+          ]
+        }
+      },
+      "parent": "chair_seat"
+    },
+    {
+      "id": "cleg_2",
+      "name": "Leg_2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.22,
+            0.22,
+            -0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.44,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.025,
+            0.22,
+            0.025
+          ]
+        }
+      },
+      "parent": "chair_seat"
+    },
+    {
+      "id": "cleg_3",
+      "name": "Leg_3",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.22,
+            0.22,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.44,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.025,
+            0.22,
+            0.025
+          ]
+        }
+      },
+      "parent": "chair_seat"
+    },
+    {
+      "id": "cleg_4",
+      "name": "Leg_4",
+      "components": {
+        "Transform": {
+          "position": [
+            0.22,
+            0.22,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05,
+            0.44,
+            0.05
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.025,
+            0.22,
+            0.025
+          ]
+        }
+      },
+      "parent": "chair_seat"
+    }
+  ]
+}

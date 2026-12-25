@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Neon Amber",
+  "folder": "Emissive & FX",
+  "role": "Emissive Warm Amber",
+  "albedo": [
+    1.0,
+    0.68,
+    0.2
+  ],
+  "roughness": 0.18,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    1.0,
+    0.62,
+    0.14
+  ],
+  "emissiveStrength": 8.5,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "emissive"
+}

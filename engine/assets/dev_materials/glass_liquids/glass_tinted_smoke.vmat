@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Glass Smoked",
+  "folder": "Glass & Liquids",
+  "role": "Smoked Architectural Glass",
+  "albedo": [
+    0.32,
+    0.38,
+    0.44
+  ],
+  "roughness": 0.04,
+  "metallic": 0.0,
+  "ior": 1.52,
+  "transmission": 0.82,
+  "tlasMask": 2,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "glass"
+}

@@ -1,0 +1,196 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Modern Table",
+  "entities": [
+    {
+      "id": "table_top",
+      "name": "Table_Top",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.76,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.8,
+            0.08,
+            0.95
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/wood_oak.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.9,
+            0.04,
+            0.475
+          ]
+        }
+      }
+    },
+    {
+      "id": "leg_fl",
+      "name": "Leg_FL",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.8,
+            0.36,
+            -0.38
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07,
+            0.72,
+            0.07
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.36,
+            0.035
+          ]
+        }
+      },
+      "parent": "table_top"
+    },
+    {
+      "id": "leg_fr",
+      "name": "Leg_FR",
+      "components": {
+        "Transform": {
+          "position": [
+            0.8,
+            0.36,
+            -0.38
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07,
+            0.72,
+            0.07
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.36,
+            0.035
+          ]
+        }
+      },
+      "parent": "table_top"
+    },
+    {
+      "id": "leg_bl",
+      "name": "Leg_BL",
+      "components": {
+        "Transform": {
+          "position": [
+            -0.8,
+            0.36,
+            0.38
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07,
+            0.72,
+            0.07
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.36,
+            0.035
+          ]
+        }
+      },
+      "parent": "table_top"
+    },
+    {
+      "id": "leg_br",
+      "name": "Leg_BR",
+      "components": {
+        "Transform": {
+          "position": [
+            0.8,
+            0.36,
+            0.38
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07,
+            0.72,
+            0.07
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.035,
+            0.36,
+            0.035
+          ]
+        }
+      },
+      "parent": "table_top"
+    }
+  ]
+}

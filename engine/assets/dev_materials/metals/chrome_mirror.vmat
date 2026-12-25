@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Chrome Mirror",
+  "folder": "Metals",
+  "role": "Mirror Polished Chrome",
+  "albedo": [
+    0.95,
+    0.96,
+    0.98
+  ],
+  "roughness": 0.03,
+  "metallic": 1.0,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "metal"
+}

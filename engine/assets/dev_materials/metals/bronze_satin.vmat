@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Bronze Satin",
+  "folder": "Metals",
+  "role": "Cast Architectural Bronze",
+  "albedo": [
+    0.65,
+    0.45,
+    0.24
+  ],
+  "roughness": 0.3,
+  "metallic": 0.92,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "metal"
+}

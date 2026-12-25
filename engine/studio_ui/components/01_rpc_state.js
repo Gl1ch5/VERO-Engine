@@ -61,6 +61,7 @@ const studio = {
   env: {},
   stats: {},
   cbCategory: "all",
+  cbMatFolder: "All",
   cbFilter: "",
   hierarchyFilter: "",
   activeDock: "content",

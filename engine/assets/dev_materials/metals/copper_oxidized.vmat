@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Copper Satin",
+  "folder": "Metals",
+  "role": "Architectural Copper",
+  "albedo": [
+    0.88,
+    0.48,
+    0.32
+  ],
+  "roughness": 0.26,
+  "metallic": 0.95,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "metal"
+}

@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Asphalt Dark",
+  "folder": "Architecture",
+  "role": "Weathered Road Asphalt",
+  "albedo": [
+    0.16,
+    0.17,
+    0.19
+  ],
+  "roughness": 0.78,
+  "metallic": 0.0,
+  "ior": 1.45,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "concrete"
+}

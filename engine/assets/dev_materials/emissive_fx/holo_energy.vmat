@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Holo Energy",
+  "folder": "Emissive & FX",
+  "role": "Translucent Energy Field",
+  "albedo": [
+    0.25,
+    0.88,
+    1.0
+  ],
+  "roughness": 0.08,
+  "metallic": 0.0,
+  "ior": 1.35,
+  "transmission": 0.72,
+  "tlasMask": 2,
+  "emissive": [
+    0.2,
+    0.85,
+    1.0
+  ],
+  "emissiveStrength": 4.5,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "glass"
+}

@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Water Pool",
+  "folder": "Glass & Liquids",
+  "role": "Clear Refractive Pool Water",
+  "albedo": [
+    0.62,
+    0.92,
+    0.98
+  ],
+  "roughness": 0.02,
+  "metallic": 0.0,
+  "ior": 1.333,
+  "transmission": 0.94,
+  "tlasMask": 2,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "water"
+}

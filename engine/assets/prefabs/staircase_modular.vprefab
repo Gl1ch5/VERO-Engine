@@ -1,0 +1,234 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Modular Staircase",
+  "entities": [
+    {
+      "id": "stair_root",
+      "name": "Stair_Step_1",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.15,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.25
+          ]
+        }
+      }
+    },
+    {
+      "id": "stair_2",
+      "name": "Stair_Step_2",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.45,
+            0.45
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.25
+          ]
+        }
+      },
+      "parent": "stair_root"
+    },
+    {
+      "id": "stair_3",
+      "name": "Stair_Step_3",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.75,
+            0.9
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.25
+          ]
+        }
+      },
+      "parent": "stair_root"
+    },
+    {
+      "id": "stair_4",
+      "name": "Stair_Step_4",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.05,
+            1.35
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.25
+          ]
+        }
+      },
+      "parent": "stair_root"
+    },
+    {
+      "id": "stair_5",
+      "name": "Stair_Step_5",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.35,
+            1.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/architecture/concrete_raw.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.25
+          ]
+        }
+      },
+      "parent": "stair_root"
+    },
+    {
+      "id": "stair_6",
+      "name": "Stair_Landing",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.65,
+            2.55
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.2,
+            0.3,
+            1.1
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/brushed_steel.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.1,
+            0.15,
+            0.55
+          ]
+        }
+      },
+      "parent": "stair_root"
+    }
+  ]
+}

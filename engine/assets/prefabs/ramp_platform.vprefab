@@ -1,0 +1,158 @@
+{
+  "format": "vero-vprefab",
+  "version": "0.6.2",
+  "name": "Ramp Platform",
+  "entities": [
+    {
+      "id": "plat_deck",
+      "name": "Platform_Deck",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.2,
+            2.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            3.2,
+            0.25,
+            3.0
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_slate.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.6,
+            0.125,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "plat_ramp",
+      "name": "Platform_Ramp",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.62,
+            -0.5
+          ],
+          "rotation": [
+            -19.5,
+            0,
+            0
+          ],
+          "scale": [
+            3.0,
+            0.22,
+            3.6
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/vero_grid_orange.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            1.5,
+            0.11,
+            1.8
+          ]
+        }
+      },
+      "parent": "plat_deck"
+    },
+    {
+      "id": "plat_p1",
+      "name": "Deck_Post_L",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.45,
+            0.6,
+            3.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.22,
+            1.2,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.11,
+            0.6,
+            0.11
+          ]
+        }
+      },
+      "parent": "plat_deck"
+    },
+    {
+      "id": "plat_p2",
+      "name": "Deck_Post_R",
+      "components": {
+        "Transform": {
+          "position": [
+            1.45,
+            0.6,
+            3.8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.22,
+            1.2,
+            0.22
+          ]
+        },
+        "MeshRenderer": {
+          "primitive": "box"
+        },
+        "Material": {
+          "path": "engine://dev_materials/metals/gunmetal_dark.vmat"
+        },
+        "Collider": {
+          "shape": "box",
+          "halfExtents": [
+            0.11,
+            0.6,
+            0.11
+          ]
+        }
+      },
+      "parent": "plat_deck"
+    }
+  ]
+}

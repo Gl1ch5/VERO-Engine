@@ -1,0 +1,29 @@
+{
+  "format": "vero.vmat",
+  "version": "0.6.2",
+  "name": "Gold Polished",
+  "folder": "Metals",
+  "role": "24K Polished Gold",
+  "albedo": [
+    1.0,
+    0.78,
+    0.34
+  ],
+  "roughness": 0.14,
+  "metallic": 1.0,
+  "ior": 1.5,
+  "transmission": 0.0,
+  "tlasMask": 1,
+  "emissive": [
+    0,
+    0,
+    0
+  ],
+  "emissiveStrength": 0.0,
+  "worldUV": true,
+  "uvScale": [
+    1.0,
+    1.0
+  ],
+  "surfaceType": "metal"
+}
