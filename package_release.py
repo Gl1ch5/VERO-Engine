@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-VERO Engine v0.6.1 — Release Packager
-Creates VeroEngine-0.6.1-win64.zip and VeroDemo-0.6.1.zip in /tmp/vero_release/.
+VERO Engine v0.6.2 — Release Packager
+Creates VeroEngine-0.6.2-win64.zip and VeroDemo-0.6.2.zip in /tmp/vero_release/.
 """
 
 import glob
 import os
+import sys
 import zipfile
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_OUT = os.environ.get("VERO_BUILD_OUT", "/tmp/vero_build/out")
 SL_BINS = os.environ.get("VERO_SL_BINS", "/tmp/vero_sl_bins")
@@ -37,7 +38,34 @@ def add_dir(zf, src_dir, arc_prefix):
     return count
 
 
+REQUIRED_SHADERS = (
+    "gbuffer.comp.spv",
+    "pathtrace.comp.spv",
+    "pt_denoise.comp.spv",
+    "volumetric_fog.comp.spv",
+    "auto_exposure.comp.spv",
+    "postprocess.comp.spv",
+)
+
+
+def validate_build_outputs():
+    missing = []
+    for exe in ("VeroEngine.exe", "VeroLauncher.exe", "VeroUpdater.exe"):
+        if not os.path.isfile(os.path.join(BUILD_OUT, exe)):
+            missing.append(os.path.join(BUILD_OUT, exe))
+    shader_dir = os.path.join(BUILD_OUT, "shaders")
+    for spv in REQUIRED_SHADERS:
+        if not os.path.isfile(os.path.join(shader_dir, spv)):
+            missing.append(os.path.join(shader_dir, spv))
+    if missing:
+        print("[Package] ERROR: Missing required build artifacts:", file=sys.stderr)
+        for m in missing:
+            print(f"  - {m}", file=sys.stderr)
+        sys.exit(1)
+
+
 def build_engine_zip():
+    validate_build_outputs()
     os.makedirs(RELEASE_DIR, exist_ok=True)
     out_zip = os.path.join(RELEASE_DIR, f"VeroEngine-{VERSION}-win64.zip")
     n = 0
@@ -100,10 +128,10 @@ if __name__ == "__main__":
     build_engine_zip()
     build_demo_zip()
 
-# Also copy standalone VeroLauncher-0.6.1-win64.exe for VeroUpdater.exe & direct launcher downloads
+# Also copy standalone VeroLauncher-0.6.2-win64.exe for VeroUpdater.exe & direct launcher downloads
 import shutil as _sh
 _launcher_src = os.path.join(BUILD_OUT, "VeroLauncher.exe")
-_launcher_dst = os.path.join("/tmp/vero_release", "VeroLauncher-0.6.1-win64.exe")
+_launcher_dst = os.path.join(RELEASE_DIR, f"VeroLauncher-{VERSION}-win64.exe")
 if os.path.exists(_launcher_src):
     _sh.copy2(_launcher_src, _launcher_dst)
     print(f"Packaged standalone {_launcher_dst} ({os.path.getsize(_launcher_dst)/1024:.1f} KB)")

@@ -1,4 +1,5 @@
 #pragma once
+#include <cctype>
 #include "ecs.hpp"
 #include "json_lite.hpp"
 #include "scene.hpp"
@@ -60,9 +61,81 @@ public:
     ProjectManifest project;
     std::string engineRootDir = ".";
     std::string activeScenePath;
+    std::string activeSceneName;
+    std::string activeGameModeStr;
     std::string activeEnvPath;
     std::string activeScatterPath;
     std::string activeBaseScenePath;
+
+    static std::string normalizePrimitiveName(const std::string& raw) {
+        std::string low;
+        low.reserve(raw.size());
+        for (unsigned char c : raw) low.push_back(char(std::tolower(c)));
+        if (low.empty() || low == "cube" || low == "box") return "box";
+        if (low == "sphere" || low == "cylinder" || low == "mesh" ||
+            low == "plane" || low == "cone" || low == "torus" ||
+            low == "ramp" || low == "stairs" || low == "arch" ||
+            low == "pipe" || low == "corner") return low;
+        return "box";
+    }
+
+    static aether::GameMode parseGameModeStr(const std::string& s) {
+        std::string low;
+        for (unsigned char c : s) low.push_back(char(std::tolower(c)));
+        if (low == "freecam" || low == "free_cam") return aether::GameMode::FreeCam;
+        if (low == "vehicle") return aether::GameMode::Vehicle;
+        if (low == "custom") return aether::GameMode::Custom;
+        return aether::GameMode::FirstPerson;
+    }
+
+    // Unified prefab instantiator (BUG-006): expands multi-entity .vprefab arrays with remapped UIDs & parent links
+    Entity* instantiatePrefab(const std::string& prefabUri, ECSWorld& ecs,
+                              const std::string& rootUid, const std::string& rootName,
+                              const aether::JsonValue* overrides = nullptr) const {
+        aether::JsonValue pfJson;
+        std::string pfErr;
+        std::string resolved = resolveProjectPath(prefabUri);
+        if (!readJsonFile(resolved, pfJson, pfErr)) {
+            Entity& fallback = ecs.createEntity(rootName.empty() ? "Prefab" : rootName, rootUid);
+            fallback.prefabPath = prefabUri;
+            if (overrides) ECSWorld::applyJsonToEntity(fallback, *overrides);
+            return &fallback;
+        }
+        if (auto* pfEnts = pfJson.get("entities"); pfEnts && pfEnts->isArr() && !pfEnts->aval.empty()) {
+            Entity& rootEnt = ecs.createEntity(rootName.empty() ? "PrefabRoot" : rootName, rootUid);
+            rootEnt.prefabPath = prefabUri;
+            if (overrides) ECSWorld::applyJsonToEntity(rootEnt, *overrides);
+            std::string rootUidFinal = rootEnt.uid;
+            std::unordered_map<std::string, std::string> uidMap;
+            std::vector<std::pair<uint32_t, std::string>> pendingParents;
+            for (size_t i = 0; i < pfEnts->aval.size(); ++i) {
+                const auto& pe = pfEnts->aval[i];
+                std::string origId = pe.get("id") ? pe.get("id")->asStr("") : ("child_" + std::to_string(i));
+                std::string childName = pe.get("name") ? pe.get("name")->asStr(origId) : origId;
+                std::string newUid = rootUidFinal + "_" + origId;
+                uidMap[origId] = newUid;
+                Entity& child = ecs.createEntity(childName, newUid);
+                ECSWorld::applyJsonToEntity(child, pe);
+                std::string origParent = pe.get("parent") ? pe.get("parent")->asStr("") : "";
+                pendingParents.push_back({child.id, origParent});
+            }
+            for (const auto& [cid, origParent] : pendingParents) {
+                if (auto* ch = ecs.findById(cid)) {
+                    if (!origParent.empty() && uidMap.count(origParent)) {
+                        ch->parentUid = uidMap[origParent];
+                    } else {
+                        ch->parentUid = rootUidFinal;
+                    }
+                }
+            }
+            return ecs.findByUid(rootUidFinal);
+        }
+        Entity& single = ecs.createEntity(rootName.empty() ? "Prefab" : rootName, rootUid);
+        ECSWorld::applyJsonToEntity(single, pfJson);
+        single.prefabPath = prefabUri;
+        if (overrides) ECSWorld::applyJsonToEntity(single, *overrides);
+        return &single;
+    }
     mutable std::unordered_map<std::string, bool> ecsOwnedObjects;
     mutable std::unordered_map<std::string, bool> ecsOwnedLights;
 
@@ -406,28 +479,30 @@ public:
             }
         }
 
+        // BUG-009 + roundtrip: preserve scene name & gameMode (priority: scene -> project -> FirstPerson)
+        activeSceneName = root.get("name") ? root.get("name")->asStr("") : "";
+        activeGameModeStr = root.get("gameMode") ? root.get("gameMode")->asStr("")
+                          : (root.get("game_mode") ? root.get("game_mode")->asStr("") : "");
+        std::string effectiveMode = !activeGameModeStr.empty() ? activeGameModeStr
+                                  : (!project.gameMode.empty() ? project.gameMode : "FirstPerson");
+        scene.gameMode = parseGameModeStr(effectiveMode);
+
         ecs.clear();
         if (auto* ents = root.get("entities")) {
             if (ents->isArr()) {
                 for (const auto& ej : ents->aval) {
                     std::string uid = ej.get("id") ? ej.get("id")->asStr("") : "";
                     std::string name = ej.get("name") ? ej.get("name")->asStr("Entity") : "Entity";
-                    Entity& e = ecs.createEntity(name, uid);
-
-                    // 1. Apply .vprefab base first if specified
-                    if (auto* pf = ej.get("prefab")) {
-                        std::string pfPath = pf->asStr("");
-                        if (!pfPath.empty()) {
-                            aether::JsonValue pfJson;
-                            std::string pfErr;
-                            if (readJsonFile(resolveProjectPath(pfPath), pfJson, pfErr)) {
-                                ECSWorld::applyJsonToEntity(e, pfJson);
-                                e.prefabPath = pfPath;
-                            }
-                        }
+                    Entity* ePtr = nullptr;
+                    if (auto* pf = ej.get("prefab"); pf && !pf->asStr("").empty()) {
+                        ePtr = instantiatePrefab(pf->asStr(""), ecs, uid, name, &ej);
+                    } else {
+                        Entity& created = ecs.createEntity(name, uid);
+                        ECSWorld::applyJsonToEntity(created, ej);
+                        ePtr = &created;
                     }
-                    // 2. Apply entity-level overrides on top of prefab
-                    ECSWorld::applyJsonToEntity(e, ej);
+                    if (!ePtr) continue;
+                    Entity& e = *ePtr;
 
                     // 3. Resolve .vmat asset if specified
                     if (e.material.enabled && !e.material.materialPath.empty()) {
@@ -519,19 +594,19 @@ public:
                 for (auto& obj : scene.objects) {
                     if (obj.name == e.uid) { existing = &obj; break; }
                 }
+                std::string normType = normalizePrimitiveName(e.meshRenderer.primitive);
+                std::string resolvedMesh = e.meshRenderer.meshPath.empty() ? "" : resolveProjectPath(e.meshRenderer.meshPath);
                 if (!existing) {
                     aether::ObjectDef obj{};
                     obj.name = e.uid;
-                    obj.type = (e.meshRenderer.primitive == "sphere") ? "sphere"
-                             : (e.meshRenderer.primitive == "cylinder" ? "cylinder"
-                             : (e.meshRenderer.primitive == "mesh" ? "mesh" : "box"));
+                    obj.type = normType;
                     obj.position = e.transform.worldPosition;
                     obj.prevPosition = e.transform.worldPosition;
                     obj.hasPrevPos = true;
                     obj.rotation = worldEulerRad;
                     obj.size = e.transform.worldScale;
                     obj.material = scene.materials.empty() ? "default" : scene.materials[matIdx].name;
-                    obj.meshPath = resolveProjectPath(e.meshRenderer.meshPath);
+                    obj.meshPath = resolvedMesh;
                     scene.objects.push_back(obj);
                     scene.geometryDirty = true;
                     scene.tlasDirty = true;
@@ -540,12 +615,68 @@ public:
                     existing->prevPosition = existing->position;
                     existing->hasPrevPos   = true;
                     existing->position     = e.transform.worldPosition;
-                    existing->rotation     = worldEulerRad; // BUG-005
+                    existing->rotation     = worldEulerRad;
                     existing->size         = e.transform.worldScale;
+                    // BUG-008: Propagate type and meshPath changes on existing objects
+                    if (existing->type != normType || existing->meshPath != resolvedMesh) {
+                        existing->type = normType;
+                        existing->meshPath = resolvedMesh;
+                        scene.geometryDirty = true;
+                        scene.tlasDirty = true;
+                    }
                     if (!scene.materials.empty()) existing->material = scene.materials[matIdx].name;
                 }
                 e.transform.prevPosition = e.transform.worldPosition;
                 e.transform.hasPrevPos = true;
+            } else if (e.csg.enabled) {
+                // BUG-007: Root CSG entities (not child Subtract/Intersect operands) produce render geometry
+                bool isChildOperand = false;
+                if (!e.parentUid.empty()) {
+                    if (const Entity* par = ecs.findByUid(e.parentUid); par && par->csg.enabled) {
+                        isChildOperand = true;
+                    }
+                }
+                if (!isChildOperand && e.csg.operation != "Subtract") {
+                    activeMeshUids[e.uid] = true;
+                    ecsOwnedObjects[e.uid] = true;
+                    Vec3 worldEulerRad = e.transform.worldRotation.toEulerDeg() * D2R;
+                    aether::ObjectDef* existing = nullptr;
+                    for (auto& obj : scene.objects) {
+                        if (obj.name == e.uid) { existing = &obj; break; }
+                    }
+                    std::string csgType = !e.csg.bakedMeshPath.empty() ? "mesh" : "box";
+                    std::string csgMesh = !e.csg.bakedMeshPath.empty() ? resolveProjectPath(e.csg.bakedMeshPath) : "";
+                    Vec3 csgSize = { e.csg.size.x * e.transform.worldScale.x,
+                                     e.csg.size.y * e.transform.worldScale.y,
+                                     e.csg.size.z * e.transform.worldScale.z };
+                    if (!existing) {
+                        aether::ObjectDef obj{};
+                        obj.name = e.uid;
+                        obj.type = csgType;
+                        obj.position = e.transform.worldPosition;
+                        obj.prevPosition = e.transform.worldPosition;
+                        obj.hasPrevPos = true;
+                        obj.rotation = worldEulerRad;
+                        obj.size = csgSize;
+                        obj.material = scene.materials.empty() ? "default" : scene.materials[0].name;
+                        obj.meshPath = csgMesh;
+                        scene.objects.push_back(obj);
+                        scene.geometryDirty = true;
+                        scene.tlasDirty = true;
+                    } else {
+                        existing->prevPosition = existing->position;
+                        existing->hasPrevPos = true;
+                        existing->position = e.transform.worldPosition;
+                        existing->rotation = worldEulerRad;
+                        existing->size = csgSize;
+                        if (existing->type != csgType || existing->meshPath != csgMesh) {
+                            existing->type = csgType;
+                            existing->meshPath = csgMesh;
+                            scene.geometryDirty = true;
+                            scene.tlasDirty = true;
+                        }
+                    }
+                }
             }
             if (e.light.enabled) {
                 activeLightUids[e.uid] = true;
@@ -595,14 +726,21 @@ public:
         );
         if (scene.lights.size() != beforeLights) scene.lightingDirty = true;
 
-        // BUG-008: Granular dirty propagation instead of unconditional full reload
+        // BUG-013: Only mark scene.dirty when ECS actually changed or objects/lights were added/removed
+        bool ecsChanged = ecs.dirty || ecs.dirtyFlags.any() ||
+                          (scene.objects.size() != beforeObjs) || (scene.lights.size() != beforeLights);
         if (ecs.dirtyFlags.transformDirty)   { scene.transformDirty = true; scene.tlasDirty = true; }
         if (ecs.dirtyFlags.materialDirty)    { scene.materialDirty = true; }
         if (ecs.dirtyFlags.geometryDirty)    { scene.geometryDirty = true; scene.tlasDirty = true; }
         if (ecs.dirtyFlags.lightingDirty)    { scene.lightingDirty = true; }
         if (ecs.dirtyFlags.environmentDirty) { scene.environmentDirty = true; }
-        if (ecs.dirty || ecs.dirtyFlags.any() || scene.geometryDirty || scene.materialDirty || scene.transformDirty || scene.lightingDirty) {
+        if (ecsChanged) {
             scene.dirty = true;
+        } else {
+            scene.geometryDirty = false;
+            scene.materialDirty = false;
+            scene.transformDirty = false;
+            scene.lightingDirty = false;
         }
         ecs.dirty = false;
         ecs.dirtyFlags.clearAll();
@@ -617,8 +755,12 @@ public:
     std::string serializeVSceneString(const ECSWorld& ecs) const {
         std::ostringstream f;
         f << "{\n";
-        f << "  \"format\": \"vero.vscene\",\n";
-        f << "  \"version\": \"0.6.0\",\n";
+        f << "  \"format\": \"vero-vscene\",\n";
+        f << "  \"version\": \"0.6.2\",\n";
+        if (!activeSceneName.empty())
+            f << "  \"name\": \"" << ECSWorld::esc(activeSceneName) << "\",\n";
+        if (!activeGameModeStr.empty())
+            f << "  \"gameMode\": \"" << ECSWorld::esc(activeGameModeStr) << "\",\n";
         if (!activeBaseScenePath.empty())
             f << "  \"baseScene\": \"" << ECSWorld::esc(activeBaseScenePath) << "\",\n";
         if (!activeEnvPath.empty())
@@ -639,6 +781,11 @@ public:
     bool loadVSceneFromString(const std::string& jsonStr, ECSWorld& ecs, aether::Scene& scene, std::string& err) {
         aether::JsonValue root;
         if (!aether::parseJson(jsonStr, root, err)) return false;
+        if (auto* nm = root.get("name")) activeSceneName = nm->asStr("");
+        if (auto* gm = root.get("gameMode") ? root.get("gameMode") : root.get("game_mode")) {
+            activeGameModeStr = gm->asStr("");
+            if (!activeGameModeStr.empty()) scene.gameMode = parseGameModeStr(activeGameModeStr);
+        }
         activeBaseScenePath.clear();
         if (auto* base = root.get("baseScene")) activeBaseScenePath = base->asStr("");
         activeEnvPath.clear();
@@ -700,9 +847,25 @@ public:
         std::error_code ec;
         std::filesystem::rename(tmpPath, target, ec);
         if (ec) {
-            std::filesystem::remove(target, ec);
-            std::filesystem::rename(tmpPath, target, ec);
-            if (ec) { err = "Atomic rename failed: " + ec.message(); return false; }
+            std::string bakPath = target + ".bak";
+            std::error_code ecBak, ecSwap, ecRestore;
+            std::filesystem::remove(bakPath, ecBak);
+            ecBak.clear();
+            bool hasOrig = std::filesystem::exists(target, ecBak);
+            if (hasOrig) {
+                std::filesystem::rename(target, bakPath, ecBak);
+                if (ecBak) {
+                    err = "Atomic rename failed (" + ec.message() + "); backup failed: " + ecBak.message() + " (temp kept at " + tmpPath + ")";
+                    return false;
+                }
+            }
+            std::filesystem::rename(tmpPath, target, ecSwap);
+            if (ecSwap) {
+                if (hasOrig) std::filesystem::rename(bakPath, target, ecRestore);
+                err = "Atomic rename failed (" + ecSwap.message() + "); original restored, temp kept at " + tmpPath;
+                return false;
+            }
+            if (hasOrig) std::filesystem::remove(bakPath, ecBak);
         }
         return true;
     }

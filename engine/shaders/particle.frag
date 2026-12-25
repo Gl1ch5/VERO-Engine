@@ -26,9 +26,10 @@ void main() {
     ivec2 dPx = clamp(ivec2(uv * vec2(dDims)), ivec2(0), max(dDims - 1, ivec2(0)));
     float sceneDepth = imageLoad(gDepth, dPx).r;
     if (vNdcDepth > sceneDepth + 0.0005) discard;
+    float softFade = clamp((sceneDepth - vNdcDepth) * 250.0, 0.0, 1.0);
 
     float radial = exp(-r2 * 3.8) * (1.0 - r2);
-    float alpha = clamp(vColor.a * radial, 0.0, 1.0);
+    float alpha = clamp(vColor.a * radial * softFade, 0.0, 1.0);
     if (alpha < 0.01) discard;
 
     // Write high reactive mask weight so DLSS RR keeps particles razor sharp without ghosting

@@ -164,6 +164,24 @@ public:
         return JPH::BoxShapeSettings(toJph(he)).Create().Get();
     }
 
+    void resetAllBodies() override {
+        if (!ready) return;
+        for (auto& kv : entityVehicles) {
+            physicsSystem.RemoveStepListener(kv.second);
+            physicsSystem.RemoveConstraint(kv.second);
+        }
+        entityVehicles.clear();
+        auto& bi = physicsSystem.GetBodyInterface();
+        for (auto& kv : entityToBody) {
+            if (bi.IsAdded(kv.second)) bi.RemoveBody(kv.second);
+            bi.DestroyBody(kv.second);
+        }
+        entityToBody.clear();
+        bodyRawToEntity.clear();
+        activeOverlaps.clear();
+        pendingTriggerEvents.clear();
+    }
+
     void syncEntities(ECSWorld& ecs) override {
         if (!ready) return;
         auto& biClean = physicsSystem.GetBodyInterface();
@@ -174,6 +192,13 @@ public:
         }
         for (auto it = entityToBody.begin(); it != entityToBody.end(); ) {
             if (!activePhysIds.count(it->first)) {
+                auto vit = entityVehicles.find(it->first);
+                if (vit != entityVehicles.end()) {
+                    physicsSystem.RemoveStepListener(vit->second);
+                    physicsSystem.RemoveConstraint(vit->second);
+                    entityVehicles.erase(vit);
+                }
+                bodyRawToEntity.erase(it->second.GetIndexAndSequenceNumber());
                 if (biClean.IsAdded(it->second)) biClean.RemoveBody(it->second);
                 biClean.DestroyBody(it->second);
                 it = entityToBody.erase(it);

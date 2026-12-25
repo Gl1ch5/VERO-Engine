@@ -1,3 +1,26 @@
+## [0.6.2] - 2026-12-25
+### Fixed — Stabilization & Expert Audit Pass
+- **VERO Studio & Play Mode Lifecycle**:
+  - Bound `g_ecsPtr` / `g_projPtr` before the main loop so VERO Studio opens immediately without `--play`.
+  - Studio now starts in `PlayState::Stopped` (`--play` starts in `Playing`), syncs editor edits continuously while `Stopped`/`Paused`, wires `onStepFrame` / `onExportBuild` / `onSpawnPrefab`, preserves player position on `Pause` → `Resume`, and calls `physicsWorld.resetAllBodies()` on `Stop` to eliminate stale Jolt bodies/velocities.
+- **Vulkan Renderer, GPU Profiler & RT Acceleration**:
+  - Eliminated Vulkan fence deadlock by moving `vkResetFences` from before `vkAcquireNextImageKHR` to immediately before `vkQueueSubmit`.
+  - Fixed ImGui viewport descriptor UAF by deferring viewport resize (`requestViewportResize` / `applyPendingViewportResize`) to frame start before `getViewportTextureId()`.
+  - Fixed GPU timestamp query count (`16` → `9`), added `timestampComputeAndGraphics` check and destructor cleanup, removed duplicate synchronous `buildTlas()` in `syncSceneToGpu()`, and freed one-shot `VkCommandBuffer` in `rt_accel.hpp`.
+- **Path Tracing & Compute Shaders**:
+  - Fixed `#ifdef USE_HW_RT` → `#ifdef AETHER_USE_HW_RT` in `common.glsl` (restoring 256 bindless textures in HW-RT mode).
+  - Fixed water/glass Total Internal Reflection `NaN` in `gbuffer.comp` and non-linear `ndcDepth` for glass-to-sky.
+  - Fixed `pathtrace.comp` energy conservation (`(1.0 - F)` on secondary NEE, Smith G + GGX specular weight, Russian Roulette before throughput clamp) and removed untraced `sampleSkyHemisphere` indoor sky-leak tail.
+  - Added `isnan`/`isinf` sanitization in `pt_denoise.comp` and `auto_exposure.comp`, `jointCount > 0` + inverse-transpose normal transform in `skinning.comp`, and depth `softFade` in `particle.frag`.
+- **Scene, Prefabs, Blockout, CSG & glTF**:
+  - Restored `data->skins` and `data->animations` parsing on the success path of `gltf_loader.hpp`.
+  - Mapped all 11 Blockout primitives (`box`, `sphere`, `cylinder`, `plane`, `ramp`, `wedge`, `stairs`, `arch`, `doorframe`, `pillar`, `capsule`), propagated runtime primitive/mesh type changes, synced root CSG entities to `scene.objects`, expanded multi-entity `.vprefab` hierarchies with remapped UIDs/parents, stopped re-dirtying unchanged scenes, and preserved `FreeCam` `gameMode`, `AudioSource.loop`, and `WorldEnvironment.autoExposure` across JSON round-trips.
+  - Replaced destructive `remove` with `.bak` backup/restore in `saveVScene` and `save_system.hpp`.
+- **Modules, Scripting, Security, Launcher & Packaging**:
+  - Registered `FluidSimModule`, `SteamAudioModule`, `WeatherModule`, and `PhysicsGrabberModule` in `main_win32.cpp`; wired `Save`, `Sequencer`, `Fluid`, `Weather`, `Grabber`, `Player.setPosition`, and `Input.isKeyJustPressed` in QuickJS with 64 MB memory / 1 MB stack limits and one-time global binding.
+  - Fixed `JoltPhysicsBackend` `VehicleConstraint` & `bodyRawToEntity` cleanup on entity deletion, `VehicleArcadeModule` `turnRate` (`95.0 deg/s`), honest `SteamAudioModule::usedSteamAudio`, smooth vertex normals in `XpbdClothSolver`, `dt <= 0` guard in `XpbdRopeSolver`, and `AudioSystem` voice cleanup.
+  - Hardened `agent_server.hpp` (localhost CORS, `/fonts/` traversal check for `\` and `:`, honest `batch` `ok`), `export_build.hpp` & `package_release.py` (strict pre/post artifact validation), smoke-test exit codes (`g_exitCode`, `projectLoadFailed`), raw benchmark frametimes, and `VeroLauncher` UI (`callNative`, `tab-templates`/`tab-learn`, XSS escaping).
+
 ## [0.6.1] - 2026-12-25
 ### Added
 - **VERO Studio Docking Editor (`engine/src/vero_studio_ui.hpp`)**: Full Dear ImGui `docking` workspace (Hierarchy, Viewport, Inspector, Content Browser, Console, Sequencer, Toolbar) styled with Obsidian Mono v2.3 (0% saturation, custom vector icons, zero emojis), debounced 150ms viewport resize, LMB picking, Local/World + Ctrl-snapping ImGuizmo, default editor launch without `--play` (`0.0 ms` overhead with `--play`).

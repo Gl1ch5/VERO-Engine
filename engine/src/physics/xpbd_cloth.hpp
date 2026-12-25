@@ -183,21 +183,32 @@ public:
         int h = ci.cfg.heightVerts;
         size_t n = ci.particles.size();
         ci.mesh.positions.resize(n);
-        ci.mesh.normals.assign(n, {0.0f, 0.0f, 1.0f});
+        ci.mesh.normals.assign(n, {0.0f, 0.0f, 0.0f});
         for (size_t i = 0; i < n; ++i) ci.mesh.positions[i] = ci.particles[i].pos;
         if (ci.mesh.prevPositions.size() != n) ci.mesh.prevPositions = ci.mesh.positions;
 
         ci.mesh.indices.clear();
         ci.mesh.indices.reserve(size_t(w - 1) * size_t(h - 1) * 6);
+        auto accumTri = [&](uint32_t a, uint32_t b, uint32_t c) {
+            ci.mesh.indices.push_back(a); ci.mesh.indices.push_back(b); ci.mesh.indices.push_back(c);
+            Vec3 e1 = ci.mesh.positions[b] - ci.mesh.positions[a];
+            Vec3 e2 = ci.mesh.positions[c] - ci.mesh.positions[a];
+            Vec3 fn = aether::cross(e1, e2);
+            ci.mesh.normals[a] += fn; ci.mesh.normals[b] += fn; ci.mesh.normals[c] += fn;
+        };
         for (int y = 0; y < h - 1; ++y) {
             for (int x = 0; x < w - 1; ++x) {
                 uint32_t i00 = uint32_t(y * w + x);
                 uint32_t i10 = uint32_t(y * w + (x + 1));
                 uint32_t i01 = uint32_t((y + 1) * w + x);
                 uint32_t i11 = uint32_t((y + 1) * w + (x + 1));
-                ci.mesh.indices.push_back(i00); ci.mesh.indices.push_back(i10); ci.mesh.indices.push_back(i11);
-                ci.mesh.indices.push_back(i00); ci.mesh.indices.push_back(i11); ci.mesh.indices.push_back(i01);
+                accumTri(i00, i10, i11);
+                accumTri(i00, i11, i01);
             }
+        }
+        for (auto& nm : ci.mesh.normals) {
+            float l = aether::length(nm);
+            nm = (l > 1e-5f) ? (nm * (1.0f / l)) : Vec3{0.0f, 0.0f, 1.0f};
         }
     }
 

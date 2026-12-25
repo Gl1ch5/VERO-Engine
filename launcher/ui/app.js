@@ -302,7 +302,7 @@ window.addEventListener("DOMContentLoaded", initApp);
 
 // ---- VERO Hub v0.6.1: Downloadable Templates & Unity Hub / UE5 Actions ----
 async function veroRpc(method, params) {
-  if (typeof apiCall === 'function') return await apiCall(method, params || {});
+  if (typeof callNative === 'function') return await callNative(method, params || {});
   return { ok: false };
 }
 
@@ -319,20 +319,26 @@ async function loadTemplatesCatalog() {
     <div style="padding:16px;border:1px solid #262930;border-radius:10px;background:#121316;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong style="font-size:15px;">${t.name}</strong>
-          <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:#1e222a;color:#93c5fd;">${t.tag}</span>
+          <strong style="font-size:15px;">${escapeHtml(t.name)}</strong>
+          <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:#1e222a;color:#93c5fd;">${escapeHtml(t.tag)}</span>
         </div>
-        <p style="font-size:12.5px;opacity:.75;line-height:1.45;">${t.description}</p>
+        <p style="font-size:12.5px;opacity:.75;line-height:1.45;">${escapeHtml(t.description)}</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">
         <span style="font-size:11.5px;color:${t.installed ? '#4ade80' : '#fbbf24'};">${t.installed ? 'Installed' : 'Available Online'}</span>
         <div style="display:flex;gap:6px;">
-          <button class="btn" onclick="downloadVeroTemplate('${t.id}','${t.downloadUrl}',this)">${t.installed ? 'Re-Download' : 'Download'}</button>
-          <button class="btn primary" onclick="useVeroTemplate('${t.id}')">Use</button>
+          <button class="btn" data-tpl-dl="${escapeHtml(t.id)}" data-tpl-url="${escapeHtml(t.downloadUrl || '')}">${t.installed ? 'Re-Download' : 'Download'}</button>
+          <button class="btn primary" data-tpl-use="${escapeHtml(t.id)}">Use</button>
         </div>
       </div>
     </div>
   `).join('');
+  grid.querySelectorAll('[data-tpl-dl]').forEach(btn => {
+    btn.addEventListener('click', () => downloadVeroTemplate(btn.dataset.tplDl, btn.dataset.tplUrl, btn));
+  });
+  grid.querySelectorAll('[data-tpl-use]').forEach(btn => {
+    btn.addEventListener('click', () => useVeroTemplate(btn.dataset.tplUse));
+  });
 }
 
 async function downloadVeroTemplate(id, url, btn) {

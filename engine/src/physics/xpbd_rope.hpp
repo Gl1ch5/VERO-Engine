@@ -69,6 +69,7 @@ public:
     }
 
     void step(float dt, ECSWorld& ecs, IPhysicsBackend& collisionWorld) override {
+        if (dt <= 0.0f) return;
         for (auto& e : ecs.entities) {
             if (!e.active || !e.rope.enabled) continue;
             ensureRope(e);

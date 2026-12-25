@@ -39,20 +39,26 @@ void main() {
     if (idx >= pc.vertexCount) return;
 
     SkinnedInputVertex v = uIn.verts[idx];
-    vec4 w = v.weights;
-    float wSum = w.x + w.y + w.z + w.w;
-    if (wSum > 1e-5) w /= wSum;
-    else w = vec4(1.0, 0.0, 0.0, 0.0);
+    vec3 newPos = v.pos.xyz;
+    vec3 newNrm = v.normal.xyz;
+    if (pc.jointCount > 0u) {
+        vec4 w = max(v.weights, vec4(0.0));
+        float wSum = w.x + w.y + w.z + w.w;
+        if (wSum > 1e-5) w /= wSum;
+        else w = vec4(1.0, 0.0, 0.0, 0.0);
 
-    uvec4 j = min(v.joints, uvec4(max(pc.jointCount, 1u) - 1u)) + uvec4(pc.jointOffset);
-    mat4 skinMat =
-        uJoints.mats[j.x] * w.x +
-        uJoints.mats[j.y] * w.y +
-        uJoints.mats[j.z] * w.z +
-        uJoints.mats[j.w] * w.w;
+        uvec4 j = min(v.joints, uvec4(pc.jointCount - 1u)) + uvec4(pc.jointOffset);
+        mat4 skinMat =
+            uJoints.mats[j.x] * w.x +
+            uJoints.mats[j.y] * w.y +
+            uJoints.mats[j.z] * w.z +
+            uJoints.mats[j.w] * w.w;
 
-    vec3 newPos = (skinMat * vec4(v.pos.xyz, 1.0)).xyz;
-    vec3 newNrm = normalize(mat3(skinMat) * v.normal.xyz);
+        newPos = (skinMat * vec4(v.pos.xyz, 1.0)).xyz;
+        mat3 nrmMat = transpose(inverse(mat3(skinMat)));
+        vec3 tn = nrmMat * v.normal.xyz;
+        newNrm = (dot(tn, tn) > 1e-6) ? normalize(tn) : vec3(0.0, 1.0, 0.0);
+    }
 
     vec4 prevPos = (pc.firstFrame != 0u) ? vec4(newPos, 1.0) : uOut.verts[idx].pos;
     uOut.verts[idx].pos = vec4(newPos, 1.0);

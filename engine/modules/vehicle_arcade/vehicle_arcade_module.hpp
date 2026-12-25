@@ -17,7 +17,7 @@ struct VehicleState {
     float maxSpeed = 28.0f;
     float acceleration = 18.0f;
     float brakeForce = 30.0f;
-    float turnRate = 2.1f;
+    float turnRate = 95.0f; // degrees per second
     float drag = 0.96f;
     bool handbrake = false;
 };

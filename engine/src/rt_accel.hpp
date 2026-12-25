@@ -264,15 +264,23 @@ public:
         si.pCommandBuffers = &cmd;
         vk->vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE);
         vk->vkQueueWaitIdle(queue);
+        if (cmd && vk->vkFreeCommandBuffers) {
+            vk->vkFreeCommandBuffers(device, cmdPool, 1, &cmd);
+        }
     }
 
     bool buildSingleBlas(int slot, const RtMeshData& mesh) {
+        if (mesh.positions.size() < 9 || mesh.indices.size() < 3) return false;
         VkMemoryPropertyFlags hostProps = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
         RtGpuBuf vBuf{}, iBuf{}, scratchBuf{};
-        createRtBuffer(vBuf, mesh.positions.size() * sizeof(float),
-                       VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, hostProps, true);
-        createRtBuffer(iBuf, mesh.indices.size() * sizeof(uint32_t),
-                       VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, hostProps, true);
+        if (!createRtBuffer(vBuf, mesh.positions.size() * sizeof(float),
+                            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, hostProps, true) ||
+            !createRtBuffer(iBuf, mesh.indices.size() * sizeof(uint32_t),
+                            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, hostProps, true) ||
+            !vBuf.mapped || !iBuf.mapped) {
+            destroyRtBuffer(vBuf); destroyRtBuffer(iBuf);
+            return false;
+        }
         std::memcpy(vBuf.mapped, mesh.positions.data(), mesh.positions.size() * sizeof(float));
         std::memcpy(iBuf.mapped, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
 
@@ -508,6 +516,7 @@ public:
         asci.size = sizes.accelerationStructureSize;
         asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
         if (vk->vkCreateAccelerationStructureKHR(device, &asci, nullptr, &slot.blas) != VK_SUCCESS) {
+            destroyRtBuffer(slot.blasBuf);
             destroyRtBuffer(vBuf); destroyRtBuffer(iBuf); destroyRtBuffer(scratchBuf);
             return -1;
         }

@@ -1,4 +1,4 @@
-# VERO Engine v0.6.1
+# VERO Engine v0.6.2
 
 **Pure Hardware Path Tracing Engine in C++20 & Vulkan 1.2+ — zero rasterization hacks, zero baked lightmaps, real-time DLSS Ray Reconstruction.**
 
@@ -6,6 +6,9 @@
 
 ---
 
+
+### What's New in v0.6.2
+- **Stabilization & Audit Release**: Fixes across VERO Studio Play/Pause/Stop/Step lifecycle, Vulkan fence/resize safety, GPU profiler timestamps, HW-RT bindless textures, path tracer energy conservation & NaN guards, glTF skins/animations, all 11 Blockout primitives, multi-entity `.vprefab` expansion, CSG root sync, Jolt vehicle/body reset, QuickJS sandbox & Welcome Gym bindings, `agent_server.hpp` security, `VeroLauncher` UI tabs/RPC, and strict `export_build` / `package_release` validation.
 
 ### What's New in v0.6.1
 - **VERO Studio Docking Editor & Live Path Tracing Viewport** — Full Dear ImGui `docking` workspace (Obsidian Mono v2.3 dark monochrome, compact tabless `Toolbar`, docked `Environment` & `GPU Profiler` tabs with zero overlap), live `postprocess.comp` Path Tracing render directly inside the Viewport with 150ms debounced resize (`slDLSSDGetOptimalSettings`), overlays (`Grid`, `Colliders`, `ImGuizmo`) drawn on top, and real `vkCmdWriteTimestamp` + `dt` FPS/CPU/GPU telemetry.

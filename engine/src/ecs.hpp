@@ -837,7 +837,8 @@ public:
         }
         if (e.audioSource.enabled) {
             o << ",\n" << indent << "    \"AudioSource\": { \"clip\": \"" << esc(e.audioSource.clipPath)
-              << "\", \"volume\": " << e.audioSource.volume << " }";
+              << "\", \"volume\": " << e.audioSource.volume
+              << ", \"loop\": " << (e.audioSource.loop ? "true" : "false") << " }";
         }
         if (e.fluidVolume.enabled) {
             o << ",\n" << indent << "    \"FluidVolume\": { \"extents\": " << vec3Json(e.fluidVolume.extents)
@@ -868,6 +869,7 @@ public:
               << ", \"sunAzimuth\": " << e.worldEnv.sunAzimuth
               << ", \"sunIntensity\": " << e.worldEnv.sunIntensity
               << ", \"tonemapper\": " << e.worldEnv.tonemapper
+              << ", \"autoExposure\": " << (e.worldEnv.autoExposure ? "true" : "false")
               << ", \"rainIntensity\": " << e.worldEnv.rainIntensity
               << ", \"wetness\": " << e.worldEnv.wetness << " }";
         }

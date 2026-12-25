@@ -52,6 +52,7 @@ struct VkApi {
     PFN_vkCreateCommandPool vkCreateCommandPool = nullptr;
     PFN_vkDestroyCommandPool vkDestroyCommandPool = nullptr;
     PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers = nullptr;
+    PFN_vkFreeCommandBuffers vkFreeCommandBuffers = nullptr;
     PFN_vkBeginCommandBuffer vkBeginCommandBuffer = nullptr;
     PFN_vkEndCommandBuffer vkEndCommandBuffer = nullptr;
     PFN_vkResetCommandBuffer vkResetCommandBuffer = nullptr;
@@ -245,6 +246,7 @@ struct VkApi {
         LOAD_D(vkCreateCommandPool);
         LOAD_D(vkDestroyCommandPool);
         LOAD_D(vkAllocateCommandBuffers);
+        LOAD_D(vkFreeCommandBuffers);
         LOAD_D(vkBeginCommandBuffer);
         LOAD_D(vkEndCommandBuffer);
         LOAD_D(vkResetCommandBuffer);

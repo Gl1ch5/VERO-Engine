@@ -35,7 +35,7 @@ public:
         if (!f.is_open()) return;
         std::time_t t = std::time(nullptr);
         f << "========================================\n";
-        f << "VERO Engine v0.6.0 Crash Report\n";
+        f << "VERO Engine v0.6.2 Crash Report\n";
         f << "Time   : " << std::ctime(&t);
         f << "Reason : " << (reason ? reason : "Unknown") << "\n";
         if (code != 0) f << "Code   : 0x" << std::hex << code << std::dec << "\n";
@@ -51,17 +51,24 @@ private:
     }
 
     static void onSignal(int sig) {
-        const char* name = "SIGNAL";
+        const char* msg = "[VERO CrashReporter] Fatal signal received\n";
         switch (sig) {
-            case SIGSEGV: name = "SIGSEGV (Segmentation Fault)"; break;
-            case SIGABRT: name = "SIGABRT (Abort)"; break;
-            case SIGFPE:  name = "SIGFPE (Floating Point Exception)"; break;
-            case SIGILL:  name = "SIGILL (Illegal Instruction)"; break;
+            case SIGSEGV: msg = "[VERO CrashReporter] Fatal SIGSEGV (Segmentation Fault)\n"; break;
+            case SIGABRT: msg = "[VERO CrashReporter] Fatal SIGABRT (Abort)\n"; break;
+            case SIGFPE:  msg = "[VERO CrashReporter] Fatal SIGFPE (Floating Point Exception)\n"; break;
+            case SIGILL:  msg = "[VERO CrashReporter] Fatal SIGILL (Illegal Instruction)\n"; break;
         }
-        writeReport(name, static_cast<unsigned long>(sig), nullptr);
-        std::fprintf(stderr, "[VERO CrashReporter] Fatal %s — report written to %s\n",
-                     name, crashLogPath().c_str());
-        std::fflush(stderr);
+#ifdef _WIN32
+        HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
+        if (hErr && hErr != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            DWORD len = 0; while (msg[len]) ++len;
+            WriteFile(hErr, msg, len, &written, nullptr);
+        }
+#else
+        size_t len = 0; while (msg[len]) ++len;
+        (void)fwrite(msg, 1, len, stderr);
+#endif
         std::_Exit(128 + sig);
     }
 

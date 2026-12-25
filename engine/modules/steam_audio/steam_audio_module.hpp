@@ -109,7 +109,7 @@ public:
                                                   bool occludedByWall,
                                                   const std::string& occluderMat = "") const {
         AcousticPropagationResult r{};
-        r.usedSteamAudio = phononLoaded;
+        r.usedSteamAudio = false; // analytical acoustic propagation until IPLSimulator is initialized
         Vec3 d = sourcePos - listenerPos;
         float dist = std::max(0.25f, std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z));
         r.directGain = 1.0f / (1.0f + 0.12f * dist * dist);

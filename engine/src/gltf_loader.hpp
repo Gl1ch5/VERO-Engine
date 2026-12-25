@@ -85,7 +85,10 @@ public:
         res = cgltf_load_buffers(&options, data, filePath.c_str());
         if (res != cgltf_result_success) {
             std::cerr << "[VERO glTF] Failed to load buffers for: " << filePath << "\n";
-    
+            cgltf_free(data);
+            return false;
+        }
+
         // Parse skins (inverseBindMatrices + joint hierarchy)
         if (data->skins_count > 0) {
             const cgltf_skin& sk = data->skins[0];
@@ -144,10 +147,6 @@ public:
                 clip.tracks.push_back(std::move(tr));
             }
             out.animations.push_back(std::move(clip));
-        }
-
-        cgltf_free(data);
-            return false;
         }
 
         auto extractTexUri = [&](const cgltf_texture_view& tv) -> std::string {

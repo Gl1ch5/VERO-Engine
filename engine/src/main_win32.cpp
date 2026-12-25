@@ -91,7 +91,9 @@ static bool g_requestRedo = false;
 static bool g_requestPlay = false;
 static bool g_requestPause = false;
 static bool g_requestStop = false;
+static bool g_requestStepFrame = false;
 static bool g_requestBenchmark = false;
+static int  g_exitCode = 0;
 static std::string g_pendingSceneLoad;
 static uint32_t g_pendingW = 1280;
 static uint32_t g_pendingH = 720;
@@ -300,11 +302,28 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
             g_studioState.onPlay      = []() { g_requestPlay = true; };
             g_studioState.onPause     = []() { g_requestPause = true; };
             g_studioState.onStop      = []() { g_requestStop = true; };
+            g_studioState.onStepFrame = []() { g_requestStepFrame = true; };
+            g_studioState.onExportBuild = [](const std::string& outDir) {
+                if (!g_projPtr) return;
+                vero::ExportBuildOptions opts{};
+                opts.projectDir  = g_projPtr->project.rootDir;
+                opts.engineDir   = g_projPtr->engineRootDir;
+                opts.outputDir   = outDir;
+                opts.projectName = g_projPtr->project.name;
+                opts.packageZip  = true;
+                auto res = vero::exportStandaloneBuild(opts);
+                if (res.ok) {
+                    VERO_LOG_INFO("EXPORT", "Exported build to %s (%zu files)", res.buildDir.c_str(), res.filesCopied);
+                } else {
+                    VERO_LOG_ERROR("EXPORT", "Export failed: %s", res.error.c_str());
+                }
+            };
             g_studioState.onPushUndoSnapshot = [](const std::string& label) {
                 if (g_ecsPtr && g_projPtr) g_undoStack.pushUndo(label, g_projPtr->serializeVSceneString(*g_ecsPtr));
             };
             g_studioState.onViewportResized = [&renderer](int w, int h) {
-                renderer.resizeViewport(uint32_t(std::max(64, w)), uint32_t(std::max(64, h)));
+                // BUG-002 fix: queue resize for start of next frame before ImGui fetches viewportTexture
+                renderer.requestViewportResize(uint32_t(std::max(64, w)), uint32_t(std::max(64, h)));
             };
             g_studioState.onSaveWorldEnvToVenv = [&scene](const std::string& dst) {
                 if (g_projPtr && g_projPtr->saveVEnv(dst, scene.env)) {
@@ -378,20 +397,20 @@ static void drawAetherImGui(VulkanRenderer& renderer, Scene& scene, PlayerContro
             g_studioState.onSpawnPrefab = [](const std::string& prefabUri) {
                 if (!g_ecsPtr || !g_projPtr) return;
                 g_undoStack.pushUndo("Spawn Prefab", g_projPtr->serializeVSceneString(*g_ecsPtr));
-                std::string resolved = g_projPtr->resolveProjectPath(prefabUri);
-                auto& ne = g_ecsPtr->createEntity(std::filesystem::path(prefabUri).stem().string());
-                ne.prefabPath = prefabUri;
-                ne.transform.position = {0.0f, 1.0f, 0.0f};
-                ne.meshRenderer.enabled = true;
-                ne.meshRenderer.primitive = "box";
-                ne.material.enabled = true;
-                ne.material.materialPath = "engine://dev_materials/vero_grid_slate.vmat";
-                ne.collider.enabled = true;
-                g_studioState.selectedEntityId = ne.id;
+                std::string stem = std::filesystem::path(prefabUri).stem().string();
+                auto* rootEnt = g_projPtr->instantiatePrefab(prefabUri, *g_ecsPtr, "", stem, nullptr);
+                if (rootEnt) {
+                    rootEnt->transform.position = {0.0f, 1.0f, 0.0f};
+                    g_studioState.selectedEntityId = rootEnt->id;
+                }
                 g_ecsPtr->dirty = true;
-                VERO_LOG_INFO("STUDIO", "Spawned prefab %s (%s)", prefabUri.c_str(), resolved.c_str());
+                g_ecsPtr->dirtyFlags.setAll();
+                VERO_LOG_INFO("STUDIO", "Spawned prefab %s", prefabUri.c_str());
             };
         }
+
+        // BUG-002 fix: apply any pending viewport resize BEFORE querying viewportTexture
+        renderer.applyPendingViewportResize();
 
         // Feed real Vulkan Path Tracing viewport texture + real vkCmdWriteTimestamp timings
         g_studioState.viewportTexture = renderer.getViewportTextureId();
@@ -499,7 +518,7 @@ int main(int argc, char** argv) {
     }
     g_cliPlayMode = cliPlay;
     if (cliPlay) { g_playState = PlayState::Playing; g_imguiOpen = false; }
-    else { g_imguiOpen = true; }
+    else { g_playState = PlayState::Stopped; g_imguiOpen = true; } // BUG-003: Studio starts in Stopped
     char exePathBuf[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, exePathBuf, MAX_PATH);
     std::filesystem::path exeDir = std::filesystem::path(exePathBuf).parent_path();
@@ -529,6 +548,9 @@ int main(int argc, char** argv) {
     vero::FontLoader fontLoader;
     g_veroEcs = &ecs;
     g_veroProj = &projectSys;
+    // P0 fix: bind g_ecsPtr/g_projPtr so VERO Studio branch in drawAetherImGui is actually reached!
+    g_ecsPtr = &ecs;
+    g_projPtr = &projectSys;
 
     HINSTANCE hInst = GetModuleHandleA(nullptr);
     WNDCLASSA wc{};
@@ -543,7 +565,7 @@ int main(int argc, char** argv) {
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
-        0, wc.lpszClassName, "VERO Engine v0.6.1 [Pure Path Tracing] — Initializing...",
+        0, wc.lpszClassName, "VERO Engine v0.6.2 [Pure Path Tracing] — Initializing...",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
         nullptr, nullptr, hInst, nullptr);
@@ -554,13 +576,17 @@ int main(int argc, char** argv) {
 
     Scene scene;
     std::string err;
+    bool projectLoadFailed = false;
     if (!projectPath.empty()) {
         if (projectSys.loadProject(projectPath, err)) {
             std::string scErr;
-            projectSys.loadVScene(projectSys.project.mainScene, ecs, scene, scErr);
+            if (!projectSys.loadVScene(projectSys.project.mainScene, ecs, scene, scErr)) {
+                projectLoadFailed = true;
+            }
             if (!scErr.empty()) std::cerr << "[VERO] Scene note: " << scErr << "\n";
             fontLoader.scanDirectory(projectSys.resolveProjectPath("assets"));
         } else {
+            projectLoadFailed = true;
             std::cerr << "[VERO] Failed to load project " << projectPath << ": " << err << "\n";
         }
     } else if (!scenePath.empty()) {
@@ -616,12 +642,29 @@ int main(int argc, char** argv) {
     g_vehicleMod = vMod.get();
     g_modules.registerModule(std::move(vMod));
     g_modules.registerModule(std::make_unique<vero::csg::CsgModule>());
+    auto fMod = std::make_unique<vero::FluidSimModule>();
+    g_fluidMod = fMod.get();
+    g_modules.registerModule(std::move(fMod));
+    auto saMod = std::make_unique<vero::SteamAudioModule>();
+    g_steamAudioMod = saMod.get();
+    g_modules.registerModule(std::move(saMod));
+    auto wMod = std::make_unique<vero::WeatherModule>();
+    g_weatherMod = wMod.get();
+    g_modules.registerModule(std::move(wMod));
+    auto grMod = std::make_unique<vero::PhysicsGrabberModule>();
+    g_grabberMod = grMod.get();
+    g_modules.registerModule(std::move(grMod));
     vero::ModuleContext modCtx{&ecs, &g_inputSys, 1.0f / 60.0f, 0.0};
     g_modules.initAll(modCtx);
 
     jsEngine.audio = &g_audioSys;
     jsEngine.input = &g_inputSys;
     jsEngine.debugDraw = &g_debugDraw;
+    jsEngine.saveSystem = &g_saveSys;
+    jsEngine.sequencer = &g_sequencer;
+    jsEngine.fluidSim = g_fluidMod;
+    jsEngine.weather = g_weatherMod;
+    jsEngine.grabber = g_grabberMod;
     jsEngine.sceneLoadFn = [&](const std::string& path) -> bool { g_pendingSceneLoad = path; return true; };
     jsEngine.sceneReloadFn = [&]() -> bool { g_pendingSceneLoad = projectSys.activeScenePath; return true; };
     jsEngine.vehicleInputFn = [&](uint32_t id, float thr, float brk, float str) {
@@ -631,7 +674,6 @@ int main(int argc, char** argv) {
         if (auto* e = ecs.findById(id); e && g_vehicleMod) return g_vehicleMod->getState(e->uid).speed;
         return 0.0f;
     };
-
     if (cliSmokeTestHeadless) {
         VERO_LOG_INFO("SMOKE", "Running headless smoke-test (5 ticks)...");
         for (int t = 0; t < 5; ++t) {
@@ -643,9 +685,9 @@ int main(int argc, char** argv) {
             g_modules.tickAll(modCtx);
             if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
         }
-        bool pass = (jsEngine.errorCount == 0);
-        VERO_LOG_INFO("SMOKE", "Headless smoke-test %s (entities=%zu, jsErrors=%u)",
-                      pass ? "PASSED" : "FAILED", ecs.entities.size(), jsEngine.errorCount);
+        bool pass = (!projectLoadFailed && jsEngine.errorCount == 0);
+        VERO_LOG_INFO("SMOKE", "Headless smoke-test %s (entities=%zu, jsErrors=%u, loadFailed=%d)",
+                      pass ? "PASSED" : "FAILED", ecs.entities.size(), jsEngine.errorCount, int(projectLoadFailed));
         g_modules.shutdownAll(modCtx);
         g_audioSys.shutdown();
         jsEngine.shutdown();
@@ -662,7 +704,7 @@ int main(int argc, char** argv) {
     VulkanRenderer renderer;
     renderer.sl.verboseLog = slVerbose;
     if (!renderer.init(initW, initH, shaderDir, hInst, hwnd)) {
-        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.1", MB_ICONERROR);
+        MessageBoxA(hwnd, "Failed to initialize Vulkan compute renderer.\nEnsure up-to-date GPU drivers are installed.", "VERO Engine v0.6.2", MB_ICONERROR);
         return 1;
     }
 
@@ -685,6 +727,10 @@ int main(int argc, char** argv) {
     hudState.menuIndex = 0;
 
     PlayerController player;
+    jsEngine.playerSetPosFn = [&](const Vec3& pos) {
+        player.feetPos = pos;
+        player.velocity = Vec3(0.0f, 0.0f, 0.0f);
+    };
     player.initFromCamera(scene.camera);
 
     AgentServer server;
@@ -1075,24 +1121,33 @@ int main(int argc, char** argv) {
         }
         if (g_requestPlay && g_playState != PlayState::Playing) {
             g_requestPlay = false;
-            if (g_playState == PlayState::Stopped) g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
-            // Locate primary PlayerStart (fallback: current editor camera position)
-            const vero::Entity* spawnEnt = nullptr;
-            for (const auto& e : ecs.entities) {
-                if (e.active && e.playerStart.enabled) {
-                    if (!spawnEnt || e.playerStart.isPrimary) spawnEnt = &e;
+            bool wasStopped = (g_playState == PlayState::Stopped);
+            if (wasStopped) {
+                g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
+                // Locate primary PlayerStart only when entering Play from Stopped (not Resume from Pause)
+                const vero::Entity* spawnEnt = nullptr;
+                for (const auto& e : ecs.entities) {
+                    if (e.active && e.playerStart.enabled) {
+                        if (!spawnEnt || e.playerStart.isPrimary) spawnEnt = &e;
+                    }
                 }
-            }
-            if (spawnEnt) {
-                player.feetPos = spawnEnt->transform.position;
-                player.yaw = spawnEnt->transform.rotationEulerDeg.y * 3.14159265f / 180.0f;
+                if (spawnEnt) {
+                    player.feetPos = spawnEnt->transform.position;
+                    player.yaw = spawnEnt->transform.rotationEulerDeg.y * 3.14159265f / 180.0f;
+                }
             }
             player.noclip = (scene.gameMode == aether::GameMode::FreeCam);
             setMouseCapture(hwnd, true);
             g_playState = PlayState::Playing;
-            VERO_LOG_INFO("EDITOR", "Entered Play Mode (%s)", aether::gameModeToStr(scene.gameMode));
+            VERO_LOG_INFO("EDITOR", "%s Play Mode (%s)", wasStopped ? "Entered" : "Resumed", aether::gameModeToStr(scene.gameMode));
         }
-        if (g_requestPause) { g_requestPause = false; g_playState = PlayState::Paused; }
+        if (g_requestPause) {
+            g_requestPause = false;
+            if (g_playState == PlayState::Playing) {
+                g_playState = PlayState::Paused;
+                setMouseCapture(hwnd, false);
+            }
+        }
         if (g_requestStop) {
             g_requestStop = false;
             g_playState = PlayState::Stopped;
@@ -1100,9 +1155,10 @@ int main(int argc, char** argv) {
             if (!g_playSnapshotJson.empty()) {
                 std::string rErr;
                 projectSys.loadVSceneFromString(g_playSnapshotJson, ecs, scene, rErr);
+                physicsWorld.resetAllBodies();
                 physicsWorld.syncEntities(ecs);
             }
-            VERO_LOG_INFO("EDITOR", "Stopped Play Mode — restored snapshot");
+            VERO_LOG_INFO("EDITOR", "Stopped Play Mode — restored snapshot & reset physics");
         }
         if (g_requestUndo) {
             g_requestUndo = false;
@@ -1153,6 +1209,32 @@ int main(int argc, char** argv) {
             if (substeps > 0 && !ecs.entities.empty()) {
                 projectSys.syncEcsToRenderScene(ecs, scene);
             }
+        } else if (g_requestStepFrame) {
+            g_requestStepFrame = false;
+            if (g_playState == PlayState::Stopped) {
+                g_playSnapshotJson = projectSys.serializeVSceneString(ecs);
+                g_playState = PlayState::Paused;
+            }
+            physicsWorld.step(FIXED_DT, ecs);
+            if (auto* jolt = dynamic_cast<vero::JoltPhysicsBackend*>(physicsWorld.backend.get())) {
+                for (const auto& ev : jolt->pollTriggerEvents()) {
+                    if (ev.entered) jsEngine.notifyTriggerEnter(ev.triggerEntityId, ev.otherEntityId);
+                    else            jsEngine.notifyTriggerExit(ev.triggerEntityId, ev.otherEntityId);
+                }
+            }
+            jsEngine.step(FIXED_DT, [&](const std::string& rel) { return projectSys.resolveProjectPath(rel); });
+            cppHost.step(FIXED_DT);
+            vero::ModuleContext mctx{&ecs, &g_inputSys, FIXED_DT, double(elapsed)};
+            g_modules.tickAll(mctx);
+            if (!ecs.entities.empty()) projectSys.syncEcsToRenderScene(ecs, scene);
+        } else if (!ecs.entities.empty()) {
+            // Keep viewport synced with editor edits (gizmo, inspector, blockout, prefab) while Stopped/Paused
+            projectSys.syncEcsToRenderScene(ecs, scene);
+        }
+
+        // Blend EnvironmentVolume overrides for current camera position
+        if (!ecs.entities.empty()) {
+            projectSys.updateEnvironmentVolumes(ecs, scene.camera.position, scene, dt);
         }
 
         // Update 3D audio listener from active camera
@@ -1184,25 +1266,30 @@ int main(int argc, char** argv) {
         static std::vector<float> s_benchMs;
         ++s_frameCounter;
         if (cliSmokeTest && s_frameCounter >= 5) {
-            bool pass = (jsEngine.errorCount == 0);
-            VERO_LOG_INFO("SMOKE", "GPU smoke-test %s (5 ticks, jsErrors=%u)", pass ? "PASSED" : "FAILED", jsEngine.errorCount);
-            PostQuitMessage(pass ? 0 : 1);
+            bool pass = (!projectLoadFailed && jsEngine.errorCount == 0);
+            VERO_LOG_INFO("SMOKE", "GPU smoke-test %s (5 ticks, jsErrors=%u, loadFailed=%d)",
+                          pass ? "PASSED" : "FAILED", jsEngine.errorCount, int(projectLoadFailed));
+            g_exitCode = pass ? 0 : 1;
+            g_running = false;
+            PostQuitMessage(g_exitCode);
         }
         if (cliBenchmark || g_requestBenchmark) {
-            s_benchMs.push_back(smoothMs);
+            // Record raw per-frame frametime in ms (not EMA-smoothed smoothMs)
+            s_benchMs.push_back(dt * 1000.0f);
             if (s_benchMs.size() >= 120) {
                 auto sorted = s_benchMs;
                 std::sort(sorted.begin(), sorted.end());
                 float avgMs = 0.0f; for (float v : sorted) avgMs += v; avgMs /= float(sorted.size());
-                float p99Ms = sorted[size_t(sorted.size() * 0.99f)];
+                float p99Ms = sorted[std::min(sorted.size() - 1, size_t(sorted.size() * 0.99f))];
                 std::ofstream bf("benchmark_result.json");
-                bf << "{\n  \"engine\": \"VERO Engine v0.6.1\",\n  \"frames\": " << sorted.size()
+                bf << "{\n  \"engine\": \"VERO Engine v0.6.2\",\n  \"frames\": " << sorted.size()
                    << ",\n  \"avgMs\": " << avgMs << ",\n  \"avgFps\": " << (avgMs > 0.0f ? 1000.0f / avgMs : 0.0f)
                    << ",\n  \"onePercentLowFps\": " << (p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f) << "\n}\n";
-                VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS)", avgMs > 0.0f ? 1000.0f / avgMs : 0.0f);
+                VERO_LOG_INFO("BENCH", "Exported benchmark_result.json (avg %.1f FPS, 1%% low %.1f FPS)",
+                              avgMs > 0.0f ? 1000.0f / avgMs : 0.0f, p99Ms > 0.0f ? 1000.0f / p99Ms : 0.0f);
                 s_benchMs.clear();
                 g_requestBenchmark = false;
-                if (cliBenchmark) PostQuitMessage(0);
+                if (cliBenchmark) { g_exitCode = 0; g_running = false; PostQuitMessage(0); }
             }
         }
 
@@ -1292,7 +1379,7 @@ int main(int argc, char** argv) {
                 ? "SVGF (RR FB)" : std::string(reconstructModeName(renderer.reconstructMode));
 
             std::ostringstream title;
-            title << "VERO Engine v0.6.1 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
+            title << "VERO Engine v0.6.2 [Pure PT | " << (renderer.hwRtSupported ? "HARDWARE RT" : "SW-BVH") << "] | "
                   << std::fixed << std::setprecision(1) << smoothFps << " FPS (" << smoothMs << "ms) | "
                   << recLbl << " (" << renderer.ptSpp << "spp/" << renderer.ptBounces << "b, "
                   << renderer.renderW << "x" << renderer.renderH << "->" << renderer.displayW << "x" << renderer.displayH << ")"
@@ -1306,5 +1393,5 @@ int main(int argc, char** argv) {
     jsEngine.shutdown();
     physicsWorld.shutdown();
     renderer.shutdown();
-    return 0;
+    return g_exitCode;
 }

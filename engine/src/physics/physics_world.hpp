@@ -21,6 +21,7 @@ public:
     virtual bool init() = 0;
     virtual void shutdown() = 0;
     virtual void syncEntities(ECSWorld& ecs) = 0;
+    virtual void resetAllBodies() {}
     virtual void step(float dt, ECSWorld& ecs) = 0;
     virtual RayHit raycast(const Vec3& origin, const Vec3& dir, float maxDist) const = 0;
     virtual RayHit sphereCast(const Vec3& origin, const Vec3& dir, float radius, float maxDist) const = 0;
@@ -64,6 +65,10 @@ public:
 
     void syncEntities(ECSWorld& ecs) {
         if (initialized && backend) backend->syncEntities(ecs);
+    }
+
+    void resetAllBodies() {
+        if (initialized && backend) backend->resetAllBodies();
     }
 
     void step(float dt, ECSWorld& ecs) {

@@ -21,13 +21,14 @@ struct GpuPassTimings {
 
 class GpuProfiler {
 public:
-    static constexpr uint32_t QUERY_COUNT = 16;
+    static constexpr uint32_t QUERY_COUNT = 9; // slots 0..8 actually written
 
     aether::VkApi* vk = nullptr;
     VkDevice device = VK_NULL_HANDLE;
     VkQueryPool queryPool = VK_NULL_HANDLE;
     float timestampPeriodNs = 1.0f;
     bool hasData = false;
+    ~GpuProfiler() { shutdown(); }
     GpuPassTimings raw{};
     GpuPassTimings smoothed{};
 
@@ -38,9 +39,10 @@ public:
         VkPhysicalDeviceProperties props{};
         if (vk->vkGetPhysicalDeviceProperties) {
             vk->vkGetPhysicalDeviceProperties(phys, &props);
-            if (props.limits.timestampPeriod > 0.0f) {
-                timestampPeriodNs = props.limits.timestampPeriod;
+            if (!props.limits.timestampComputeAndGraphics || props.limits.timestampPeriod <= 0.0f) {
+                return false;
             }
+            timestampPeriodNs = props.limits.timestampPeriod;
         }
         VkQueryPoolCreateInfo qpci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         qpci.queryType = VK_QUERY_TYPE_TIMESTAMP;

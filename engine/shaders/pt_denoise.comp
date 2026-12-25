@@ -32,6 +32,7 @@ void main() {
 
     vec4 centerPosD = imageLoad(gWorldPosDepth, px);
     vec3 centerCol  = imageLoad(imgHdrInput, px).rgb;
+    if (any(isnan(centerCol)) || any(isinf(centerCol))) centerCol = vec3(0.0);
 
     if (centerPosD.w < 0.0) {
         imageStore(imgPtHistOut, px, vec4(centerCol, 1.0));
@@ -40,7 +41,8 @@ void main() {
     }
 
     vec4 centerNR = imageLoad(gNormalRough, px);
-    vec3 cN = normalize(centerNR.xyz);
+    float cNLen = length(centerNR.xyz);
+    vec3 cN = (cNLen > 1e-4) ? (centerNR.xyz / cNLen) : vec3(0.0, 1.0, 0.0);
     float cD = centerPosD.w;
     float cR = centerNR.w;
 
@@ -66,13 +68,16 @@ void main() {
             if (qPosD.w < 0.0) continue;
             vec4 qNR = imageLoad(gNormalRough, q);
             vec3 qCol = imageLoad(imgHdrInput, q).rgb;
+            if (any(isnan(qCol)) || any(isinf(qCol))) continue;
 
             if (abs(dx) <= 1 && abs(dy) <= 1) {
                 vec3 yc = rgbToYCoCg(qCol);
                 m1 += yc; m2 += yc * yc; mCount += 1.0;
             }
 
-            float nDot = max(dot(cN, normalize(qNR.xyz)), 0.0);
+            float qNLen = length(qNR.xyz);
+            vec3 qN = (qNLen > 1e-4) ? (qNR.xyz / qNLen) : cN;
+            float nDot = max(dot(cN, qN), 0.0);
             float wN = pow(nDot, 24.0);
             float relD = abs(qPosD.w - cD) / max(cD * 0.06, 0.04);
             float wD = exp(-relD * relD);
@@ -98,7 +103,7 @@ void main() {
         if (prevUv.x >= 0.001 && prevUv.x <= 0.999 && prevUv.y >= 0.001 && prevUv.y <= 0.999) {
             ivec2 prevPx = clamp(ivec2(prevUv * vec2(dims)), ivec2(0), dims - 1);
             vec4 prevData = imageLoad(imgPtHistIn, prevPx);
-            if (prevData.a > 0.5) {
+            if (prevData.a > 0.5 && !any(isnan(prevData.rgb)) && !any(isinf(prevData.rgb))) {
                 vec3 mean = m1 / max(mCount, 1.0);
                 vec3 sigma = sqrt(max(m2 / max(mCount, 1.0) - mean * mean, vec3(0.0)));
                 vec3 prevY = rgbToYCoCg(prevData.rgb);

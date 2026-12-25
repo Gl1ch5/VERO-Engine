@@ -1208,6 +1208,28 @@ public:
         return reinterpret_cast<ImTextureID>(viewportTexDesc);
     }
 
+    uint32_t pendingViewportW = 0;
+    uint32_t pendingViewportH = 0;
+
+    // Queue viewport resize to be applied at the start of the frame BEFORE ImGui fetches viewportTexture
+    void requestViewportResize(uint32_t newW, uint32_t newH) {
+        newW = std::max(64u, newW);
+        newH = std::max(64u, newH);
+        if (newW != displayW || newH != displayH) {
+            pendingViewportW = newW;
+            pendingViewportH = newH;
+        }
+    }
+
+    void applyPendingViewportResize() {
+        if (pendingViewportW >= 64 && pendingViewportH >= 64) {
+            uint32_t w = pendingViewportW, h = pendingViewportH;
+            pendingViewportW = 0;
+            pendingViewportH = 0;
+            resizeViewport(w, h);
+        }
+    }
+
     // Debounced viewport resize: updates display/render targets and slDLSSDGetOptimalSettings safely
     void resizeViewport(uint32_t newW, uint32_t newH) {
         newW = std::max(64u, newW);
@@ -1683,7 +1705,7 @@ public:
             if (bc > 0) std::memcpy(bvhBuf.mapped, bvhNodes.data(), bc * sizeof(GpuBvhNode));
             cachedGpuObjs = objs;
             cachedGpuMats = mats;
-            if (hwRtSupported) rtAccel.buildTlas(cachedGpuObjs, cachedGpuMats, &scatterSystem, scene.camera.position);
+            // BUG-014 fix: TLAS is built once per frame inside renderFrame() cmdBuf (no extra vkQueueWaitIdle here)
             lastObjCount = uint32_t(oc);
             lastLightCount = uint32_t(lc);
         }
@@ -1766,15 +1788,16 @@ public:
         lastDeltaTime = dt;
         vk.vkWaitForFences(device, 1, &renderFence, VK_TRUE, UINT64_MAX);
         if (queryPool && queryPoolHasData && vk.vkGetQueryPoolResults) {
-            uint64_t ts[16] = {};
-            if (vk.vkGetQueryPoolResults(device, queryPool, 0, 16, sizeof(ts), ts, sizeof(uint64_t),
+            constexpr uint32_t USED_TIMESTAMPS = 9; // slots 0..8 actually written in renderFrame()
+            uint64_t ts[USED_TIMESTAMPS] = {};
+            if (vk.vkGetQueryPoolResults(device, queryPool, 0, USED_TIMESTAMPS, sizeof(ts), ts, sizeof(uint64_t),
                                          VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
                 double toMs = double(timestampPeriodNs) * 1e-6;
                 auto dtMs = [&](int a, int b) {
                     return (ts[b] >= ts[a]) ? float(double(ts[b] - ts[a]) * toMs) : 0.0f;
                 };
                 gpuTimings.grassTlasMs = dtMs(0, 1);
-                gpuTimings.fluidMs  = dtMs(1, 2);
+                gpuTimings.fluidMs     = 0.0f; // Fluid GPU pass not dispatched in this pipeline
                 gpuTimings.gbufferMs   = dtMs(2, 3);
                 gpuTimings.pathtraceMs = dtMs(3, 4);
                 gpuTimings.volFogMs    = dtMs(4, 5);
@@ -1784,7 +1807,7 @@ public:
                 gpuTimings.totalGpuMs  = dtMs(0, 8);
             }
         }
-        vk.vkResetFences(device, 1, &renderFence);
+        // BUG-001 fix: do NOT reset renderFence here; reset strictly after successful vkAcquireNextImageKHR right before submit!
         vfxPass.updateParticles(elapsedTime, vfxSettings);
 
         CameraDef cam{};
@@ -1872,7 +1895,7 @@ public:
             }
         };
         if (queryPool && vk.vkCmdResetQueryPool) {
-            vk.vkCmdResetQueryPool(cmdBuf, queryPool, 0, 16);
+            vk.vkCmdResetQueryPool(cmdBuf, queryPool, 0, 9);
             queryPoolHasData = true;
         }
         writeTs(0);
@@ -2080,8 +2103,13 @@ public:
             si.pSignalSemaphores = &semRenderDone;
         }
 #endif
-        vk.vkQueueSubmit(queue, 1, &si, renderFence);
+        vk.vkResetFences(device, 1, &renderFence);
+        VkResult subRes = vk.vkQueueSubmit(queue, 1, &si, renderFence);
         sl.markRenderSubmitEnd();
+        if (subRes != VK_SUCCESS) {
+            queryPoolHasData = false;
+            return false;
+        }
 
 #ifdef _WIN32
         if (swapchain) {

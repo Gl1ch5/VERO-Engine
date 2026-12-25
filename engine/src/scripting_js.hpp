@@ -60,6 +60,8 @@ public:
     std::function<bool()> sceneReloadFn;
     std::function<void(uint32_t, float, float, float)> vehicleInputFn;
     std::function<float(uint32_t)> vehicleSpeedFn;
+    std::function<void(const Vec3&)> playerSetPosFn;
+    bool globalsBound_ = false;
 
     static JsScriptingEngine* getSelf(JSContext* c) {
         return static_cast<JsScriptingEngine*>(JS_GetContextOpaque(c));
@@ -248,7 +250,8 @@ public:
         const char* path = JS_ToCString(c, argv[0]);
         if (!path) return JS_NewBool(c, 0);
         double vol = 1.0;
-        if (argc >= 3) JS_ToFloat64(c, &vol, argv[2]);
+        if (argc >= 3 && JS_IsNumber(argv[2])) JS_ToFloat64(c, &vol, argv[2]);
+        else if (argc >= 2 && JS_IsNumber(argv[1])) JS_ToFloat64(c, &vol, argv[1]);
         bool ok = self->audio->playSound(path, float(vol), false);
         JS_FreeCString(c, path);
         return JS_NewBool(c, ok ? 1 : 0);
@@ -270,6 +273,26 @@ public:
         bool res = name ? self->input->isActionPressed(name) : false;
         if (name) JS_FreeCString(c, name);
         return JS_NewBool(c, res ? 1 : 0);
+    }
+
+    static JSValue js_input_key_just_pressed(JSContext* c, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = getSelf(c);
+        if (!self || !self->input || argc < 1) return JS_NewBool(c, 0);
+        const char* name = JS_ToCString(c, argv[0]);
+        bool res = name ? self->input->isKeyPressed(name) : false;
+        if (name) JS_FreeCString(c, name);
+        return JS_NewBool(c, res ? 1 : 0);
+    }
+
+    static JSValue js_player_set_position(JSContext* c, JSValueConst, int argc, JSValueConst* argv) {
+        auto* self = getSelf(c);
+        if (!self || !self->playerSetPosFn || argc < 3) return JS_UNDEFINED;
+        double x = 0, y = 0, z = 0;
+        JS_ToFloat64(c, &x, argv[0]);
+        JS_ToFloat64(c, &y, argv[1]);
+        JS_ToFloat64(c, &z, argv[2]);
+        self->playerSetPosFn(Vec3{float(x), float(y), float(z)});
+        return JS_UNDEFINED;
     }
 
     static JSValue js_input_get_axis(JSContext* c, JSValueConst, int argc, JSValueConst* argv) {
@@ -372,8 +395,8 @@ public:
             JS_SetPropertyStr(ctx, tObj, "timeScale", JS_NewFloat64(ctx, timeScale));
         }
         JS_FreeValue(ctx, tObj);
-        // Register v0.6.0 Log.warn/error, Audio, Input Actions, Time, Scene, Debug, Vehicle
-        {
+        if (!globalsBound_) {
+            globalsBound_ = true;
             JSValue logObj = JS_GetPropertyStr(ctx, global, "Log");
             if (JS_IsObject(logObj)) {
                 JS_SetPropertyStr(ctx, logObj, "warn",  JS_NewCFunction(ctx, js_log_warn,  "warn",  1));
@@ -383,11 +406,16 @@ public:
 
             JSValue inpObj = JS_GetPropertyStr(ctx, global, "Input");
             if (JS_IsObject(inpObj)) {
+                JS_SetPropertyStr(ctx, inpObj, "isKeyJustPressed",    JS_NewCFunction(ctx, js_input_key_just_pressed,    "isKeyJustPressed",    1));
                 JS_SetPropertyStr(ctx, inpObj, "isActionPressed",     JS_NewCFunction(ctx, js_input_action_pressed,      "isActionPressed",     1));
                 JS_SetPropertyStr(ctx, inpObj, "isActionJustPressed", JS_NewCFunction(ctx, js_input_action_just_pressed, "isActionJustPressed", 1));
                 JS_SetPropertyStr(ctx, inpObj, "getAxis",             JS_NewCFunction(ctx, js_input_get_axis,            "getAxis",             2));
             }
             JS_FreeValue(ctx, inpObj);
+
+            JSValue plObj = JS_NewObject(ctx);
+            JS_SetPropertyStr(ctx, plObj, "setPosition", JS_NewCFunction(ctx, js_player_set_position, "setPosition", 3));
+            JS_SetPropertyStr(ctx, global, "Player", plObj);
 
             JSValue audObj = JS_NewObject(ctx);
             JS_SetPropertyStr(ctx, audObj, "play",        JS_NewCFunction(ctx, js_audio_play,         "play",        1));
@@ -597,7 +625,10 @@ public:
         if (!rt) {
             rt = JS_NewRuntime();
             if (!rt) return false;
+            JS_SetMemoryLimit(rt, 64 * 1024 * 1024);
+            JS_SetMaxStackSize(rt, 1024 * 1024);
         }
+        globalsBound_ = false;
         ctx = JS_NewContext(rt);
         if (!ctx) return false;
         JS_SetContextOpaque(ctx, this);
@@ -606,7 +637,7 @@ public:
 
         JSValue logObj = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, logObj, "info", JS_NewCFunction(ctx, js_log_info, "info", 1));
-        JS_SetPropertyStr(ctx, logObj, "warn", JS_NewCFunction(ctx, js_log_info, "warn", 1));
+        JS_SetPropertyStr(ctx, logObj, "warn", JS_NewCFunction(ctx, js_log_warn, "warn", 1));
         JS_SetPropertyStr(ctx, global, "Log", logObj);
 
         JSValue entObj = JS_NewObject(ctx);

@@ -94,7 +94,7 @@ layout(std430, binding = 36) buffer AutoExpBuffer {
     float pad1;
 } autoExp;
 layout(binding = 37) uniform sampler3D uLut3D;
-#ifdef USE_HW_RT
+#ifdef AETHER_USE_HW_RT
 #define MAX_BINDLESS_TEX 256
 layout(binding = 38) uniform sampler2D uBindlessTex[MAX_BINDLESS_TEX];
 vec4 sampleBindlessTex(int idx, vec2 uv) {

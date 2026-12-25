@@ -52,6 +52,8 @@ public:
         return true;
     }
 
+    ~AudioSystem() { shutdown(); }
+
     void shutdown() {
         stopAll();
 #if VERO_HAS_MINIAUDIO
@@ -97,6 +99,7 @@ public:
         }
         ma_sound_set_volume(snd.get(), volume);
         ma_sound_set_looping(snd.get(), loop ? MA_TRUE : MA_FALSE);
+        stopSound(path);
         ma_sound_start(snd.get());
         sounds_[path] = std::move(snd);
         return true;
@@ -122,6 +125,7 @@ public:
         ma_sound_set_max_distance(snd.get(), maxDist);
         ma_sound_set_volume(snd.get(), volume);
         ma_sound_set_looping(snd.get(), loop ? MA_TRUE : MA_FALSE);
+        stopSound(path);
         ma_sound_start(snd.get());
         sounds_[path] = std::move(snd);
         return true;

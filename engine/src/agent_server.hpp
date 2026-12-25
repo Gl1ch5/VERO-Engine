@@ -178,7 +178,7 @@ private:
         hdr << "HTTP/1.1 " << code << " " << status << "\r\n"
             << "Content-Type: " << contentType << "\r\n"
             << "Content-Length: " << len << "\r\n"
-            << "Access-Control-Allow-Origin: *\r\n"
+            << "Access-Control-Allow-Origin: http://127.0.0.1\r\n"
             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
             << "Access-Control-Allow-Headers: Content-Type\r\n"
             << "Connection: close\r\n\r\n";
@@ -272,11 +272,14 @@ private:
         }
         if (act == "batch" && cmd.has("commands") && cmd["commands"].isArr()) {
             Json results = Json::array();
+            bool allOk = true;
             for (const auto& sub : cmd["commands"].aval) {
-                results.push(executeSingleCommand(sub));
+                Json r = executeSingleCommand(sub);
+                if (r.has("ok") && !r["ok"].asBool(true)) allOk = false;
+                results.push(r);
             }
             Json ok = Json::object();
-            ok["ok"] = true;
+            ok["ok"] = allOk;
             ok["results"] = results;
             return ok;
         }
@@ -348,7 +351,7 @@ private:
             sendText(client, 200, "OK", "application/javascript; charset=utf-8", js);
         } else if (method == "GET" && path.rfind("/fonts/", 0) == 0) {
             std::string fname = path.substr(7);
-            if (fname.find("..") != std::string::npos || fname.find('/') != std::string::npos) {
+            if (fname.empty() || fname.find("..") != std::string::npos || fname.find('/') != std::string::npos || fname.find('\\') != std::string::npos || fname.find(':') != std::string::npos) {
                 sendText(client, 400, "Bad Request", "text/plain", "Invalid font path");
             } else {
                 std::string bytes = readFileBytes("fonts/" + fname);
@@ -483,13 +486,16 @@ private:
                 Json cmd = Json::parse(body);
                 if (cmd.isObject() && cmd["action"].asStr() == "batch" && cmd["commands"].isArray()) {
                     Json results = Json::array();
+                    bool allOk = true;
                     for (const auto& sub : cmd["commands"].aval) {
-                        results.aval.push_back(executeSingleCommand(sub));
+                        Json r = executeSingleCommand(sub);
+                        if (r.has("ok") && !r["ok"].asBool(true)) allOk = false;
+                        results.aval.push_back(r);
                     }
                     Json resp = Json::object();
-                    resp["ok"] = true;
+                    resp["ok"] = allOk;
                     resp["results"] = results;
-                    sendText(client, 200, "OK", "application/json", resp.dump());
+                    sendText(client, allOk ? 200 : 207, allOk ? "OK" : "Multi-Status", "application/json", resp.dump());
                 } else {
                     Json res = executeSingleCommand(cmd);
                     int code = res["ok"].asBool(true) ? 200 : 400;

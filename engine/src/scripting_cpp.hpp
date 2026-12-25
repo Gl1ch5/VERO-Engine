@@ -3,6 +3,7 @@
 #include "physics/physics_world.hpp"
 #include "vero_api.h"
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <string>
 
@@ -74,6 +75,7 @@ public:
         if (ctx && ctx->ecs) {
             if (auto* e = ctx->ecs->findById(id)) {
                 e->transform.position = Vec3(pos.x, pos.y, pos.z);
+                                ctx->ecs->dirty = true;
                 ctx->ecs->dirty = true;
             }
         }
@@ -91,6 +93,7 @@ public:
         if (ctx && ctx->ecs) {
             if (auto* e = ctx->ecs->findById(id)) {
                 e->transform.rotationEulerDeg = Vec3(rot.x, rot.y, rot.z);
+                                ctx->ecs->dirty = true;
                 e->transform.syncQuatFromEuler();
                 ctx->ecs->dirty = true;
             }

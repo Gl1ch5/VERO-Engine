@@ -50,11 +50,23 @@ public:
         }
         fs::rename(tmp, p, ec);
         if (ec) {
-            fs::remove(p, ec);
-            ec.clear();
-            fs::rename(tmp, p, ec);
+            fs::path bak = p; bak += ".bak";
+            std::error_code ecBak, ecSwap, ecRestore;
+            fs::remove(bak, ecBak); ecBak.clear();
+            bool hasOrig = fs::exists(p, ecBak);
+            if (hasOrig) {
+                fs::rename(p, bak, ecBak);
+                if (ecBak) return false;
+            }
+            fs::rename(tmp, p, ecSwap);
+            if (ecSwap) {
+                if (hasOrig) fs::rename(bak, p, ecRestore);
+                return false;
+            }
+            if (hasOrig) fs::remove(bak, ecBak);
+            return true;
         }
-        return !ec;
+        return true;
     }
 
     bool exists(const std::string& slot) const {
