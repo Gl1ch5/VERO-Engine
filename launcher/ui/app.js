@@ -1,5 +1,6 @@
+// === 01_state_bridge.js ===
 let state = {
-  launcherVersion: "0.6.2.1",
+  launcherVersion: "0.6.2.2",
   repo: "Gl1ch5/VERO-Engine",
   versionsDir: "",
   defaultProjectsDir: "",
@@ -139,6 +140,8 @@ function buildVersionOptionsHtml(selectedVer) {
   return opts.join("");
 }
 
+
+// === 02_projects.js ===
 function renderProjects() {
   const grid = document.getElementById("projects-grid");
   if (!grid) return;
@@ -270,6 +273,8 @@ async function handleImportEngine() {
   }
 }
 
+
+// === 03_engine_versions.js ===
 function renderVersions() {
   const list = document.getElementById("versions-list");
   if (!list) return;
@@ -418,6 +423,8 @@ async function checkLatestRelease() {
   }
 }
 
+
+// === 04_changelogs.js ===
 function renderMarkdown(md) {
   const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
   let html = "";
@@ -474,6 +481,8 @@ async function loadChangelogs() {
   });
 }
 
+
+// === 05_templates.js ===
 function renderModalTemplatePicker() {
   const grid = document.getElementById("modal-template-grid");
   const sel = document.getElementById("tpl-select");
@@ -586,6 +595,8 @@ function useVeroTemplate(id) {
   openCreateModal(id);
 }
 
+
+// === 06_settings.js ===
 function populateSettingsForm() {
   const s = state.settings || {};
   const defEngSel = document.getElementById("set-default-engine");
@@ -612,6 +623,28 @@ function populateSettingsForm() {
   setChk("set-sl-verbose", !!s.slVerbose);
 }
 
+
+function loadRenderPrefsUi() {
+  try {
+    const p = JSON.parse(localStorage.getItem("vero_render_prefs") || "{}");
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+    setVal("set-pt-bounces", p.ptBounces ?? 2);
+    setVal("set-pt-spp", p.ptSpp ?? 1);
+    setVal("set-dlss-mode", p.dlssMode ?? 2);
+    setVal("set-tonemapper", p.tonemapper ?? 0);
+  } catch (_) {}
+}
+function saveRenderPrefsUi() {
+  const getVal = (id, def) => { const el = document.getElementById(id); return el ? +el.value : def; };
+  localStorage.setItem("vero_render_prefs", JSON.stringify({
+    ptBounces: getVal("set-pt-bounces", 2),
+    ptSpp: getVal("set-pt-spp", 1),
+    dlssMode: getVal("set-dlss-mode", 2),
+    tonemapper: getVal("set-tonemapper", 0)
+  }));
+}
+
+// === 07_main.js ===
 async function initApp() {
   document.querySelectorAll(".nav-item").forEach(btn => {
     btn.onclick = () => switchTab(btn.dataset.tab);
@@ -753,22 +786,3 @@ async function initApp() {
 window.addEventListener("DOMContentLoaded", initApp);
 
 
-function loadRenderPrefsUi() {
-  try {
-    const p = JSON.parse(localStorage.getItem("vero_render_prefs") || "{}");
-    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
-    setVal("set-pt-bounces", p.ptBounces ?? 2);
-    setVal("set-pt-spp", p.ptSpp ?? 1);
-    setVal("set-dlss-mode", p.dlssMode ?? 2);
-    setVal("set-tonemapper", p.tonemapper ?? 0);
-  } catch (_) {}
-}
-function saveRenderPrefsUi() {
-  const getVal = (id, def) => { const el = document.getElementById(id); return el ? +el.value : def; };
-  localStorage.setItem("vero_render_prefs", JSON.stringify({
-    ptBounces: getVal("set-pt-bounces", 2),
-    ptSpp: getVal("set-pt-spp", 1),
-    dlssMode: getVal("set-dlss-mode", 2),
-    tonemapper: getVal("set-tonemapper", 0)
-  }));
-}

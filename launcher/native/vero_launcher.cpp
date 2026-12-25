@@ -41,7 +41,7 @@
 
 namespace fs = std::filesystem;
 
-static constexpr const char* kLauncherVersion = "0.6.2.1";
+static constexpr const char* kLauncherVersion = "0.6.2.2";
 static constexpr const char* kDefaultRepo     = "Gl1ch5/VERO-Engine";
 static constexpr UINT        WM_RPC_RESPONSE  = WM_APP + 101;
 
@@ -458,7 +458,7 @@ static bool httpRequest(const std::string& urlUtf8, std::string* outBody, const 
         return false;
     }
 
-    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.2.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET hSession = WinHttpOpen(L"VERO-Launcher/0.6.2.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) { errOut = "WinHttpOpen failed"; return false; }
 
@@ -941,9 +941,9 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         auto vers = scanInstalledVersions(st);
         struct TplMeta { const char* id; const char* name; const char* desc; const char* tag; const char* url; };
         static const TplMeta catalog[] = {
-            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.2.1 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.1/VeroDemo-0.6.2.1.zip"},
-            {"first_person", "First-Person Arena", "VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.1/VeroDemo-0.6.2.1.zip"},
-            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.2.1.zip"},
+            {"welcome_gym",  "Welcome Gym (Recommended)", "Interactive 6-zone VERO Studio 0.6.2.2 showcase: Path Tracing, WorldEnvironment HDRI, CSG, Jolt/XPBD, FluidVolume, Weather & Steam Audio", "Recommended", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.2/VeroDemo-0.6.2.2.zip"},
+            {"first_person", "First-Person Arena", "VERO Grid arena with Jolt physics, XPBD rope, trigger zone & QuickJS FPS controller", "3D / FPS", "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.2/VeroDemo-0.6.2.2.zip"},
+            {"basic_sky",    "Basic Sky Starter",  "Clean 1.0M VERO Grid floor, reference cube & physical Nishita procedural skybox", "Starter",  "https://github.com/Gl1ch5/VERO-Engine/archive/refs/tags/v0.6.2.2.zip"},
             {"default",      "Empty Project",      "Minimal empty project with procedural skybox and main camera", "Minimal",  ""}
         };
         std::ostringstream ss;
@@ -975,7 +975,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
     if (method == "download_template") {
         std::string tplId = params.has("id") ? params["id"].asStr("first_person") : "first_person";
         std::string url   = params.has("url") ? params["url"].asStr("") : "";
-        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.1/VeroDemo-0.6.2.1.zip";
+        if (url.empty()) url = "https://github.com/Gl1ch5/VERO-Engine/releases/download/v0.6.2.2/VeroDemo-0.6.2.2.zip";
         std::error_code ec;
         fs::path tplRoot = getDataRoot() / L"templates";
         fs::path destDir = tplRoot / toWide(tplId);
@@ -998,7 +998,7 @@ static std::string handleRpcSync(const std::string& method, const aether::Json& 
         if (tplId == "first_person") foundVero = findProjectVeroRecursive(extractTmp / L"VeroDemo-FirstPerson");
         if (foundVero.empty()) foundVero = findProjectVeroRecursive(extractTmp / L"templates" / toWide(tplId));
         if (foundVero.empty()) {
-            // Also handle GitHub source zip root folder (VERO-Engine-0.6.2.1/templates/<id>)
+            // Also handle GitHub source zip root folder (VERO-Engine-0.6.2.2/templates/<id>)
             for (const auto& entry : fs::directory_iterator(extractTmp, ec)) {
                 if (entry.is_directory()) {
                     fs::path cand = findProjectVeroRecursive(entry.path() / L"templates" / toWide(tplId));
@@ -1500,7 +1500,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                 g_webview->add_WebMessageReceived(msgHandler, &tok);
                 msgHandler->Release();
 
-                g_webview->Navigate(L"https://vero.local/ui/index.html?v=0.6.2.1");
+                g_webview->Navigate(L"https://vero.local/ui/index.html?v=0.6.2.2");
             }
             return S_OK;
         });

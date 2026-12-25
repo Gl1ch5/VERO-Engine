@@ -1,0 +1,83 @@
+.search-box {
+  width: 100%;
+  background: var(--bg-well);
+  color: var(--text-1);
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  font-size: 12px;
+  outline: none;
+  margin-bottom: 8px;
+  user-select: text;
+}
+.search-box:focus { border-color: rgba(255,255,255,0.25); }
+
+/* Hierarchy */
+.hierarchy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ent-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 12.5px;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.ent-row:hover { background: var(--bg-elev); color: var(--text-1); }
+.ent-row.selected { background: var(--bg-active); color: var(--text-1); font-weight: 500; }
+
+.ent-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-well);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.ent-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ent-vis {
+  background: transparent;
+  border: 0;
+  color: var(--text-3);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+.ent-vis:hover { color: var(--text-1); background: var(--bg-hover); }
+
+.hierarchy-footer {
+  padding: 8px;
+  border-top: var(--border);
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Center Column: Viewport + Bottom Dock */
+
+/* Scene Tree Row (JS renders .hier-item + .hier-name) */
+.hier-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  color: var(--text-2); font-size: 12px; transition: background 0.1s, color 0.1s;
+}
+.hier-item:hover { background: var(--bg-elev); color: var(--text-1); }
+.hier-item.selected { background: var(--bg-active); color: var(--text-1); font-weight: 500; }
+.hier-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

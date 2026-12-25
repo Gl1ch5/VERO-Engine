@@ -4,16 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>VERO Studio</title>
-  <link rel="stylesheet" href="style.css?v=0.6.2.1" />
+  <link rel="stylesheet" href="style.css?v=0.6.2.2" />
 </head>
 <body>
-  <div id="studio-shell">
+  <div class="studio-shell" id="studio-shell">
     <!-- Topbar: Minimalist Godot/UE5 Icon Chrome -->
-    <header id="topbar">
-      <div class="tb-left">
-        <div class="brand-chip">
-          <img src="vero_logo.png" alt="VERO" class="brand-logo" />
-          <span class="brand-name">VERO</span>
+    <header class="topbar" id="topbar">
+      <div class="tb-group">
+        <div class="brand-pill">
+          <img src="vero_logo.png" alt="VERO" />
+          <span class="brand-title">VERO</span>
           <span class="scene-badge" id="scene-name">main.vscene</span>
         </div>
         <div class="tb-sep"></div>
@@ -28,22 +28,22 @@
         </button>
         <div class="tb-sep"></div>
         <div class="dropdown-wrap">
-          <button class="tb-icon-btn" id="btn-create-menu" title="Add Entity">
+          <button class="tb-icon-btn" id="btn-add-menu" title="Add Entity">
             <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
-          <div class="dropdown-menu hidden" id="create-menu">
-            <button data-spawn="box">Cube</button>
-            <button data-spawn="sphere">Sphere</button>
-            <button data-spawn="cylinder">Cylinder</button>
-            <button data-spawn="plane">Plane</button>
-            <button data-spawn="light">Point Light</button>
-            <button data-spawn="empty">Empty Node</button>
+          <div class="dropdown-menu" id="add-menu" hidden>
+            <button class="dropdown-item" data-spawn="box">Cube</button>
+            <button class="dropdown-item" data-spawn="sphere">Sphere</button>
+            <button class="dropdown-item" data-spawn="cylinder">Cylinder</button>
+            <button class="dropdown-item" data-spawn="plane">Plane</button>
+            <button class="dropdown-item" data-spawn="light">Point Light</button>
+            <button class="dropdown-item" data-spawn="empty">Empty Node</button>
           </div>
         </div>
       </div>
 
-      <!-- Center: Intuitive Play / Pause / Step / Stop Icon Transport -->
-      <div class="tb-center">
+      <!-- Center: Play / Pause / Step / Stop Icon Transport -->
+      <div class="tb-group">
         <div class="transport-group">
           <button class="tb-icon-btn primary" id="btn-play" title="Play (Esc to Stop)">
             <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>
@@ -60,7 +60,7 @@
         </div>
       </div>
 
-      <div class="tb-right">
+      <div class="tb-group">
         <select class="tb-select" id="sel-aov" title="Render Pass / AOV">
           <option value="0">Final</option>
           <option value="1">GI</option>
@@ -82,18 +82,18 @@
     </header>
 
     <!-- Main 3-Column Workspace -->
-    <main id="workspace">
+    <main class="workspace" id="workspace">
       <!-- Left: Scene Tree / Hierarchy -->
-      <aside id="left-panel" class="panel">
-        <div class="panel-head">
+      <aside class="panel panel-left" id="left-panel">
+        <div class="panel-header">
           <span>Scene Tree</span>
-          <span class="count-pill" id="ent-count">0</span>
+          <span class="scene-badge" id="ent-count">0</span>
         </div>
-        <div class="panel-search">
-          <input type="text" id="hier-search" placeholder="Filter nodes..." />
+        <div class="panel-body">
+          <input class="search-box" type="text" id="hierarchy-search" placeholder="Filter nodes..." />
+          <div class="hierarchy-list" id="hier-list"></div>
         </div>
-        <div class="hier-list" id="hier-list"></div>
-        <div class="panel-foot">
+        <div class="hierarchy-footer">
           <button class="tb-icon-btn" id="btn-dup-ent" title="Duplicate Selected">
             <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
@@ -104,8 +104,8 @@
       </aside>
 
       <!-- Center: Gizmo Toolbar + Native Vulkan Viewport + Bottom Dock -->
-      <section id="center-col">
-        <div id="viewport-bar">
+      <section class="center-col" id="center-col">
+        <div class="vp-bar" id="viewport-bar">
           <div class="vp-group">
             <button class="vp-tool-btn active" id="gizmo-move" data-gizmo="0" title="Move (W / Space)">
               <svg viewBox="0 0 24 24"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
@@ -117,7 +117,7 @@
               <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             </button>
           </div>
-          <div class="vp-controls">
+          <div class="vp-group">
             <svg viewBox="0 0 24 24" class="vp-mini-ico" title="Fly Speed (Scroll)"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             <input type="range" id="vp-speed" min="1" max="30" step="0.5" value="7" title="Camera Fly Speed" />
             <span id="vp-speed-val" class="mono-val">7.0</span>
@@ -127,57 +127,62 @@
           </div>
         </div>
 
-        <div id="viewport-slot"></div>
-        <div id="dock-resizer"></div>
+        <div class="vp-slot" id="viewport-slot"></div>
+        <div class="dock-resizer" id="dock-resizer"></div>
 
         <!-- Bottom Dock: Content Browser / Console / GPU Profiler -->
-        <div id="bottom-dock" class="panel">
-          <div class="dock-tabs">
-            <button class="dock-tab active" data-dock="assets">Assets</button>
-            <button class="dock-tab" data-dock="console">Console</button>
-            <button class="dock-tab" data-dock="profiler">Profiler</button>
-            <div class="dock-spacer"></div>
-            <input type="text" id="asset-search" placeholder="Search..." />
-            <button class="tb-icon-btn" id="btn-refresh-assets" title="Refresh Assets">
-              <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            </button>
-          </div>
-
-          <div class="dock-pane active" id="dock-assets">
-            <div class="asset-sidebar">
-              <button class="cat-btn active" data-cat="all">All</button>
-              <button class="cat-btn" data-cat="vmat">Materials</button>
-              <button class="cat-btn" data-cat="vprefab">Prefabs</button>
-              <button class="cat-btn" data-cat="vscene">Scenes</button>
-              <button class="cat-btn" data-cat="script">Scripts</button>
+        <div class="bottom-dock panel" id="bottom-dock">
+          <div class="panel-header">
+            <div class="panel-tabs">
+              <button class="panel-tab active" data-dock="content">Assets</button>
+              <button class="panel-tab" data-dock="console">Console</button>
+              <button class="panel-tab" data-dock="profiler">Profiler</button>
             </div>
-            <div class="asset-grid" id="asset-grid"></div>
+            <div class="tb-group">
+              <input class="search-box dock-search" type="text" id="cb-search" placeholder="Search assets..." />
+              <button class="tb-icon-btn" id="btn-refresh-assets" title="Refresh Assets">
+                <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+            </div>
           </div>
 
-          <div class="dock-pane" id="dock-console">
+          <div class="cb-layout" id="dock-content">
+            <div class="cb-sidebar">
+              <button class="cb-cat active" data-cat="all">All</button>
+              <button class="cb-cat" data-cat="vmat">Materials</button>
+              <button class="cb-cat" data-cat="vprefab">Prefabs</button>
+              <button class="cb-cat" data-cat="vscene">Scenes</button>
+              <button class="cb-cat" data-cat="script">Scripts</button>
+            </div>
+            <div class="cb-grid" id="cb-grid"></div>
+          </div>
+
+          <div class="console-list" id="dock-console" style="display:none;">
             <div class="console-list" id="console-list"></div>
           </div>
 
-          <div class="dock-pane" id="dock-profiler">
-            <div class="profiler-body" id="profiler-body"></div>
+          <div class="panel-body" id="dock-profiler" style="display:none;">
+            <div id="profiler-body"></div>
           </div>
         </div>
       </section>
 
       <!-- Right: Inspector & World Environment -->
-      <aside id="right-panel" class="panel">
-        <div class="dock-tabs">
-          <button class="dock-tab active" data-right="inspector">Inspector</button>
-          <button class="dock-tab" data-right="environment">World</button>
+      <aside class="panel panel-right" id="right-panel">
+        <div class="panel-header">
+          <div class="panel-tabs">
+            <button class="panel-tab active" data-right="inspector">Inspector</button>
+            <button class="panel-tab" data-right="environment">World</button>
+          </div>
         </div>
-        <div class="right-pane active" id="right-inspector"></div>
-        <div class="right-pane" id="right-environment"></div>
+        <div class="panel-body" id="right-inspector"></div>
+        <div class="panel-body" id="right-environment" style="display:none;"></div>
       </aside>
     </main>
   </div>
 
   <div id="drag-ghost" class="drag-ghost hidden"></div>
-  <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=0.6.2.1"></script>
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js?v=0.6.2.2"></script>
 </body>
 </html>

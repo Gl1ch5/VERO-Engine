@@ -9,7 +9,7 @@ import os
 import sys
 import zipfile
 
-VERSION = "0.6.2.1"
+VERSION = "0.6.2.2"
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_OUT = os.environ.get("VERO_BUILD_OUT", "/tmp/vero_build/out")
 SL_BINS = os.environ.get("VERO_SL_BINS", "/tmp/vero_sl_bins")

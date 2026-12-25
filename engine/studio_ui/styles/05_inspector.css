@@ -1,0 +1,127 @@
+.insp-section {
+  background: var(--bg-well);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.insp-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  margin: 0 0 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vec3-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 1fr 1fr;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.vec3-label {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.num-field {
+  display: flex;
+  align-items: center;
+  background: var(--bg-panel);
+  border: var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.num-axis {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 5px;
+  color: var(--text-3);
+}
+.num-axis.ax-x { color: #f87171; }
+.num-axis.ax-y { color: #4ade80; }
+.num-axis.ax-z { color: #60a5fa; }
+
+.num-field input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 4px 4px;
+  outline: none;
+  user-select: text;
+}
+
+.prop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.prop-row:last-child { margin-bottom: 0; }
+
+.prop-label {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.prop-input, .prop-select {
+  background: var(--bg-panel);
+  color: var(--text-1);
+  border: var(--border);
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  outline: none;
+  min-width: 0;
+  flex: 1;
+  user-select: text;
+}
+
+.prop-range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.prop-range-wrap input[type="range"] {
+  flex: 1;
+  accent-color: #e5e5e5;
+  cursor: pointer;
+}
+
+.prop-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-2);
+  width: 38px;
+  text-align: right;
+}
+
+input[type="color"] {
+  width: 36px;
+  height: 24px;
+  border: var(--border);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  padding: 1px;
+}
+
+/* Content Browser with real previews */

@@ -1,3 +1,4 @@
+// === 01_rpc_state.js ===
 // VERO Studio v0.6.2 — WebView2 Native Bridge + Obsidian Mono Editor UI
 const _pending = new Map();
 let _callId = 1;
@@ -126,6 +127,8 @@ function updatePlayButtons() {
   }
 }
 
+
+// === 02_hierarchy.js ===
 const _collapsedNodes = new Set();
 
 function entityIconSvg(e) {
@@ -224,6 +227,8 @@ function renderHierarchy() {
   });
 }
 
+
+// === 03_inspector.js ===
 function renderInspector() {
   const panel = document.getElementById("right-inspector");
   if (!panel) return;
@@ -474,6 +479,8 @@ function renderInspector() {
   });
 }
 
+
+// === 04_environment.js ===
 function renderEnvironment() {
   const panel = document.getElementById("right-environment");
   if (!panel) return;
@@ -583,6 +590,8 @@ function renderEnvironment() {
   document.getElementById("env-bounces").onchange = (ev) => rpc("update_env", { bounces: +ev.target.value });
 }
 
+
+// === 05_assets.js ===
 function renderContentBrowser() {
   const grid = document.getElementById("cb-grid");
   if (!grid) return;
@@ -721,6 +730,8 @@ function renderContentBrowser() {
   });
 }
 
+
+// === 06_console_telemetry.js ===
 async function refreshLogs() {
   if (studio.activeDock !== "console") return;
   const res = await rpc("get_logs");
@@ -787,6 +798,8 @@ async function pollTelemetry() {
   }
 }
 
+
+// === 07_main.js ===
 function initStudio() {
   // Viewport ResizeObserver -> keeps native Vulkan HWND aligned pixel-perfectly
   const slot = document.getElementById("viewport-slot");

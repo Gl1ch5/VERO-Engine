@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-VERO Engine v0.6.2.1 — Unified Reproducible Build Script
+VERO Engine v0.6.2.2 — Unified Reproducible Build Script
 Discovers modules in engine/modules/, compiles GLSL -> SPIR-V (SW-BVH + HW-RT),
 cross-compiles Jolt Physics, QuickJS-ng, ImGui, ImGuizmo, VeroEngine.exe,
 VeroLauncher.exe, VeroUpdater.exe, and templates/first_person/bin/game.dll
@@ -47,7 +47,7 @@ def discover_modules():
         with open(mjson) as f:
             info = json.load(f)
         mods.append(info)
-        print(f"[VERO Build] Discovered module: {info['name']} v{info.get('version', '0.6.2.1')}")
+        print(f"[VERO Build] Discovered module: {info['name']} v{info.get('version', '0.6.2.2')}")
     return mods
 
 
@@ -106,8 +106,53 @@ def build_static_libs():
     return qjs_lib, jolt_lib
 
 
+
+def bundle_and_validate_ui(ui_dir, label):
+    """Concatenate modular styles/*.css and components/*.js and validate DOM/CSS/JS integrity."""
+    import re as _re
+    styles_dir = os.path.join(ui_dir, "styles")
+    comps_dir  = os.path.join(ui_dir, "components")
+    css_out    = os.path.join(ui_dir, "style.css")
+    js_out     = os.path.join(ui_dir, "app.js")
+    html_path  = os.path.join(ui_dir, "index.html")
+
+    if os.path.isdir(styles_dir):
+        css_parts = []
+        for fn in sorted(os.listdir(styles_dir)):
+            if fn.endswith(".css"):
+                with open(os.path.join(styles_dir, fn), "r", encoding="utf-8") as cf:
+                    css_parts.append(f"/* === {fn} === */\n" + cf.read())
+        with open(css_out, "w", encoding="utf-8") as cf:
+            cf.write("\n".join(css_parts))
+
+    if os.path.isdir(comps_dir):
+        js_parts = []
+        for fn in sorted(os.listdir(comps_dir)):
+            if fn.endswith(".js"):
+                with open(os.path.join(comps_dir, fn), "r", encoding="utf-8") as jf:
+                    js_parts.append(f"// === {fn} ===\n" + jf.read())
+        with open(js_out, "w", encoding="utf-8") as jf:
+            jf.write("\n".join(js_parts))
+
+    css_text  = open(css_out, "r", encoding="utf-8").read()
+    html_text = open(html_path, "r", encoding="utf-8").read()
+    open_b, close_b = css_text.count("{"), css_text.count("}")
+    if open_b != close_b:
+        raise RuntimeError(f"[{label}] Unbalanced CSS braces: {{={open_b}, }}={close_b}")
+    html_cls = set()
+    for m in _re.findall(r'class="([^"]+)"', html_text):
+        html_cls.update(m.split())
+    css_cls = set(_re.findall(r'\.([a-zA-Z0-9_-]+)', css_text))
+    missing_cls = sorted(html_cls - css_cls - {"active", "hidden", "primary"})
+    if missing_cls:
+        print(f"[VERO Build][WARN] [{label}] HTML classes not in CSS: {missing_cls}")
+    else:
+        print(f"[VERO Build] [{label}] UI integrity OK (CSS braces={open_b}, 0 missing HTML classes)")
+
+
 def generate_embedded_studio_ui():
     """Embed VERO Studio WebView2 UI files + logo PNG into engine/src/embedded_studio_ui.hpp."""
+    bundle_and_validate_ui(os.path.join(REPO_ROOT, "engine", "studio_ui"), "VERO Studio")
     files = [
         ("kStudioIndexHtml", os.path.join(REPO_ROOT, "engine", "studio_ui", "index.html")),
         ("kStudioAppJs",     os.path.join(REPO_ROOT, "engine", "studio_ui", "app.js")),
@@ -199,6 +244,7 @@ def build_game_dll():
 
 
 def generate_embedded_launcher_ui():
+    bundle_and_validate_ui(os.path.join(REPO_ROOT, "launcher", "ui"), "VERO Launcher")
     """Embed launcher UI files + logo PNG into launcher/native/embedded_ui.hpp."""
     files = [
         ("kIndexHtml", os.path.join(REPO_ROOT, "launcher", "ui", "index.html")),
@@ -270,4 +316,4 @@ if __name__ == "__main__":
     build_engine(qjs_lib, jolt_lib)
     build_game_dll()
     build_launcher()
-    print("=== VERO Engine v0.6.2.1 Windows x64 Build COMPLETE ===")
+    print("=== VERO Engine v0.6.2.2 Windows x64 Build COMPLETE ===")

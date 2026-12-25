@@ -1,3 +1,4 @@
+/* === 01_tokens.css === */
 :root {
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -21,6 +22,10 @@
 
   --border: 1px solid rgba(255, 255, 255, 0.06);
   --border-strong: 1px solid rgba(255, 255, 255, 0.14);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --bg-1: #0B0B0B;
+  --bg-3: #222222;
   --radius-sm: 6px;
   --radius-md: 10px;
 }
@@ -49,6 +54,8 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+
+/* === 02_layout.css === */
 .studio-shell {
   display: grid;
   grid-template-rows: 44px minmax(0, 1fr);
@@ -229,6 +236,10 @@ html, body {
 }
 
 /* Search Input */
+
+.dock-search { width: 160px; margin-bottom: 0 !important; padding: 3px 8px !important; }
+
+/* === 03_hierarchy.css === */
 .search-box {
   width: 100%;
   background: var(--bg-well);
@@ -302,6 +313,18 @@ html, body {
 }
 
 /* Center Column: Viewport + Bottom Dock */
+
+/* Scene Tree Row (JS renders .hier-item + .hier-name) */
+.hier-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  color: var(--text-2); font-size: 12px; transition: background 0.1s, color 0.1s;
+}
+.hier-item:hover { background: var(--bg-elev); color: var(--text-1); }
+.hier-item.selected { background: var(--bg-active); color: var(--text-1); font-weight: 500; }
+.hier-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* === 04_viewport_dock.css === */
 .center-col {
   display: grid;
   grid-template-rows: 32px minmax(180px, 1fr) 5px 230px;
@@ -369,6 +392,8 @@ html, body {
 }
 
 /* Inspector */
+
+/* === 05_inspector.css === */
 .insp-section {
   background: var(--bg-well);
   border: var(--border);
@@ -496,6 +521,8 @@ input[type="color"] {
 }
 
 /* Content Browser with real previews */
+
+/* === 06_assets_console.css === */
 .cb-layout {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
@@ -626,6 +653,8 @@ input[type="color"] {
 .log-line.error .log-msg { color: #f87171; }
 
 /* Dropdown menu */
+
+/* === 07_controls.css === */
 .dropdown-wrap { position: relative; }
 .dropdown-menu {
   position: absolute;
